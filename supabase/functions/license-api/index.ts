@@ -243,7 +243,7 @@ Deno.serve(async (req) => {
 
       const keyHash = await hmacHex(KEY_HASH_SECRET, licenseKey);
       const { data: license, error: lookupError } = await db.from("license_keys")
-        .select("id,status,expires_at,discord_id_label")
+        .select("id,status,expires_at,duration_hours,discord_id_label")
         .eq("key_hash", keyHash)
         .maybeSingle();
       if (lookupError) throw lookupError;
@@ -261,8 +261,14 @@ Deno.serve(async (req) => {
         return json({ success: false, code: "KEY_BOUND", error: "คีย์นี้ถูกผูกกับ Discord บัญชีอื่นแล้ว" }, 409, origin);
       }
 
+      // Start the expiry clock on the first successful redemption only.
+      // Re-redeeming an already linked key never extends its expiry.
+      const activatedAt = new Date();
+      const expiresAt = license.expires_at
+        ? license.expires_at
+        : (license.duration_hours ? new Date(activatedAt.getTime() + Number(license.duration_hours) * 60 * 60 * 1000).toISOString() : null);
       const { data: linked, error: linkError } = await db.from("license_keys")
-        .update({ discord_id_label: discordId, updated_at: new Date().toISOString() })
+        .update({ discord_id_label: discordId, expires_at: expiresAt, updated_at: activatedAt.toISOString() })
         .eq("id", license.id)
         .or(`discord_id_label.is.null,discord_id_label.eq.${discordId}`)
         .select("id")
@@ -354,14 +360,13 @@ Deno.serve(async (req) => {
         return json({ error: "Quantity must be an integer from 1 to 100" }, 400, origin);
       }
       const count = requestedCount;
-      let expiresAt: string | null = null;
-      if (body.expires_at !== null && body.expires_at !== undefined && body.expires_at !== "") {
-        const expiryDate = new Date(body.expires_at);
-        if (!Number.isFinite(expiryDate.getTime()) || expiryDate.getTime() <= Date.now()) {
-          return json({ error: "Expiration must be a valid future date" }, 400, origin);
-        }
-        expiresAt = expiryDate.toISOString();
+      // Duration starts only on the first successful Redeem, never when the key is generated.
+      const requestedDurationDays = body.duration_days === null || body.duration_days === undefined || body.duration_days === ""
+        ? null : Number(body.duration_days);
+      if (requestedDurationDays !== null && (!Number.isInteger(requestedDurationDays) || requestedDurationDays < 1 || requestedDurationDays > 3650)) {
+        return json({ error: "Duration must be a whole number of days from 1 to 3650" }, 400, origin);
       }
+      const durationHours = requestedDurationDays === null ? null : requestedDurationDays * 24;
       const generated: string[] = [];
 
       for (let i = 0; i < count; i++) {
@@ -369,7 +374,7 @@ Deno.serve(async (req) => {
         const keyHash = await hmacHex(KEY_HASH_SECRET, key);
         const prefix = key.slice(0, 16);
         const { error } = await db.from("license_keys").insert({
-          key_hash: keyHash, key_prefix: prefix, key_encrypted: await encryptLicenseKey(key), expires_at: expiresAt,
+          key_hash: keyHash, key_prefix: prefix, key_encrypted: await encryptLicenseKey(key), expires_at: null, duration_hours: durationHours,
         });
         if (error) throw error;
         generated.push(key);
