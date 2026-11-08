@@ -487,9 +487,12 @@
     btn.disabled = true;
     try {
       const count = Math.max(1, Math.min(100, Number($("key-count").value) || 1));
-      const localExpiry = $("key-expiry").value;
-      const expiresAt = localExpiry ? new Date(localExpiry).toISOString() : null;
-      const data = await api("generate", { count, expires_at: expiresAt });
+      const durationValue = $("key-duration-days").value.trim();
+      const durationDays = durationValue === "" ? null : Number(durationValue);
+      if (durationDays !== null && (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 3650)) {
+        throw new Error("Enter a whole number of days from 1 to 3650, or leave blank for no expiry.");
+      }
+      const data = await api("generate", { count, duration_days: durationDays });
       $("generated-keys").value = (data.keys || []).join("\n");
       await refresh();
       message(`Generated ${(data.keys || []).length} key(s). Copy and store them securely.`);
