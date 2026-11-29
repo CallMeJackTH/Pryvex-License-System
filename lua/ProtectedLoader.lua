@@ -24,8 +24,6 @@ end
 
 -- ============================================================================
 --  PRYVEX </>  loading screen  -  "Sisyphus" black & white ink style
---  Everything is built from Instances, only the brand icon is an asset.
---  The scene is drawn on a 1024x572 stage that auto-scales to any screen.
 -- ============================================================================
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -139,8 +137,6 @@ local function buildRamp(stage)
     }, ramp)
     outline(ramp, BLACK, 3)
 
-    -- local x runs along the slope, local y runs down into the rock
-    -- (visible part of the slope is roughly x = 450 .. 1900)
     for _ = 1, 150 do -- ink hatching parallel to the slope
         local len = rng:NextNumber(50, 280)
         make("Frame", {
@@ -417,8 +413,8 @@ local function createPreloader()
     local t0, lastPct = os.clock(), -1
     loopConn = RunService.RenderStepped:Connect(function(dt)
         local t = os.clock() - t0
-        boulder.Rotation = (t * 16) % 360                 -- the boulder keeps rolling
-        local push = 5 * math.sin(t * 2.2)                -- man + boulder heave up the slope
+        boulder.Rotation = (t * 16) % 360
+        local push = 5 * math.sin(t * 2.2)
         pusher.Position = UDim2.fromOffset(UX * push, UY * push)
 
         shownPct = shownPct + (targetPct - shownPct) * math.min(1, dt * 6)
