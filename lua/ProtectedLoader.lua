@@ -607,5 +607,3 @@ if not runOk then
 end
 
 return result
-   env.DeviceId = deviceId
-end
