@@ -99,7 +99,15 @@
           <label class="search-box"><span>⌕</span><input id="search-input" type="search" placeholder="Search key prefix…"></label>
           <select id="status-filter" aria-label="Filter by status"><option value="all">All statuses</option><option value="active">Active</option><option value="disabled">Disabled</option><option value="banned">Banned</option></select>
         </div>
-        <div class="table-wrap"><table><thead><tr><th>LICENSE</th><th>STATUS</th><th>DEVICE</th><th>EXPIRES</th><th>LAST VERIFIED</th><th>ACTIONS</th></tr></thead><tbody id="license-rows"><tr><td colspan="6">Loading licenses…</td></tr></tbody></table></div>
+        <div class="license-bulk-toolbar">
+          <label class="bulk-select-label"><input id="select-visible-licenses" type="checkbox"> Select all visible</label>
+          <span id="selected-license-count" class="muted">0 selected</span>
+          <div class="bulk-actions">
+            <button id="delete-selected-btn" class="danger" type="button" disabled>Delete selected</button>
+            <button id="delete-all-btn" class="danger-btn" type="button">Delete all</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th class="select-col">SELECT</th><th>LICENSE</th><th>STATUS</th><th>DEVICE</th><th>EXPIRES</th><th>LAST VERIFIED</th><th>ACTIONS</th></tr></thead><tbody id="license-rows"><tr><td colspan="7">Loading licenses…</td></tr></tbody></table></div>
         <div class="mobile-hint">Swipe horizontally to view all columns.</div>
       </section>
       <div class="bottom-row"><span class="muted">Pryvex License System <i>·</i> Admin only</span><button id="logout-btn" class="text-btn">Sign out ↗</button></div>
