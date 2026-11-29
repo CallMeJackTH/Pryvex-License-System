@@ -335,7 +335,7 @@ Deno.serve(async (req) => {
 
     if (action === "ban_user_keys") {
       const discordId = String(body.discord_id ?? "");
-      if (!/^\\d{17,20}$/.test(discordId)) return json({ error: "Invalid Discord user ID" }, 400, origin);
+      if (!/^\d{17,20}$/.test(discordId)) return json({ error: "Invalid Discord user ID" }, 400, origin);
       const { data: ownedKeys, error: lookupError } = await db.from("license_keys")
         .select("id").eq("discord_id_label", discordId);
       if (lookupError) throw lookupError;
@@ -418,8 +418,10 @@ Deno.serve(async (req) => {
         .limit(1000);
       if (historyError) throw historyError;
 
-      const onlineIds = new Set((await db.from("license_active_sessions")
-        .select("roblox_user_id").gte("last_seen_at", cutoff)).data ?? []
+      const { data: onlineSessions, error: onlineSessionsError } = await db.from("license_active_sessions")
+        .select("roblox_user_id").gte("last_seen_at", cutoff);
+      if (onlineSessionsError) throw onlineSessionsError;
+      const onlineIds = new Set((onlineSessions ?? [])
         .map((item: any) => Number(item.roblox_user_id)));
       const licenseIds = [...new Set((history ?? []).map((item: any) => item.last_license_id).filter(Boolean))];
       let licensesById: Record<string, any> = {};
