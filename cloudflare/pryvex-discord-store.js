@@ -29,7 +29,7 @@ const TRUEMONEY_USER_AGENT = "pryvex-discord-store/1.0";
 // ---------- Helpers ----------
 
 function userFacingError(error, fallback) {
-  const detail = String(error?.message ?? "").replace(/[\\r\\n]+/g, " ").trim().slice(0, 160);
+  const detail = String(error?.message ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, 160);
   return detail ? fallback + ": " + detail : fallback;
 }
 
