@@ -5,7 +5,11 @@
 
 const BRAND_ACCENT = 0xa8b5ff;
 const FOOTER_TEXT = "PRYVEX STORE • Secure Digital Service";
-const STORE_CHANNEL_ID = "1576559302464774315";
+const STORE_CHANNEL_IDS = new Set(["1576559302464774315", "1478701584279011350"]);
+
+function isAllowedStoreChannel(channelId) {
+  return STORE_CHANNEL_IDS.has(String(channelId ?? ""));
+}
 const ADMINISTRATOR = 8n;
 
 const DEFAULT_TRUEMONEY_API =
@@ -966,7 +970,7 @@ export default {
 
       // /store — public storefront.
       if (interaction.type === 2 && interaction.data?.name === "store") {
-        if (String(interaction.channel_id ?? "") !== STORE_CHANNEL_ID) {
+        if (!isAllowedStoreChannel(interaction.channel_id)) {
           return ephemeral("คำสั่ง /store ใช้งานได้เฉพาะในห้องร้านค้าที่กำหนดเท่านั้น");
         }
         return Response.json({ type: 4, data: buildStorePanel(env) });
@@ -974,7 +978,7 @@ export default {
 
       // /setup — create the persistent public license panel in the configured channel.
       if (interaction.type === 2 && interaction.data?.name === "setup") {
-        if (String(interaction.channel_id ?? "") !== STORE_CHANNEL_ID) {
+        if (!isAllowedStoreChannel(interaction.channel_id)) {
           return ephemeral("คำสั่ง /setup ใช้งานได้เฉพาะในห้องที่กำหนดเท่านั้น");
         }
         if (!isAdministrator(interaction)) {
@@ -989,7 +993,7 @@ export default {
         if (
           typeof id === "string" &&
           id.startsWith("pryvex_licence_") &&
-          String(interaction.channel_id ?? "") !== STORE_CHANNEL_ID
+          !isAllowedStoreChannel(interaction.channel_id)
         ) {
           return ephemeral("แผง License นี้ใช้งานได้เฉพาะในห้องที่กำหนดเท่านั้น");
         }
