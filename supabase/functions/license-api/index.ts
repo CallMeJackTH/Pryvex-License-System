@@ -75,7 +75,7 @@ async function decryptLicenseKey(value: string): Promise<string> {
 
 async function discordBotAuthorized(req: Request): Promise<boolean> {
   const authorization = req.headers.get("Authorization") ?? "";
-  const token = authorization.replace(/^Bearer\\s+/i, "");
+  const token = authorization.replace(/^Bearer\s+/i, "");
   // Keep the legacy Node bot compatible while the Worker uses its dedicated credential.
   if (token && token === SERVICE_ROLE_KEY) return true;
   if (!token || token.length < 32) return false;
@@ -330,7 +330,7 @@ Deno.serve(async (req) => {
     if (action === "discord_wallet_balance") {
       if (!(await discordBotAuthorized(req))) return json({ success: false, code: "BOT_UNAUTHORIZED" }, 401, origin);
       const discordId = String(body.discord_id ?? "").trim();
-      if (!/^\\d{17,20}$/.test(discordId)) return json({ success: false, code: "DISCORD_ID_INVALID" }, 400, origin);
+      if (!/^\d{17,20}$/.test(discordId)) return json({ success: false, code: "DISCORD_ID_INVALID" }, 400, origin);
       const { data, error } = await db.from("store_wallets").select("balance").eq("discord_id", discordId).maybeSingle();
       if (error) throw error;
       return json({ success: true, balance: Number(data?.balance ?? 0) }, 200, origin);
@@ -341,7 +341,7 @@ Deno.serve(async (req) => {
       const discordId = String(body.discord_id ?? "").trim();
       const amount = Number(body.amount ?? 0);
       const reference = String(body.reference ?? "");
-      if (!/^\\d{17,20}$/.test(discordId) || !Number.isFinite(amount) || amount <= 0 || amount > 100000 || !/^TRUEMONEY-[a-f0-9-]{36}$/i.test(reference)) {
+      if (!/^\d{17,20}$/.test(discordId) || !Number.isFinite(amount) || amount <= 0 || amount > 100000 || !/^TRUEMONEY-[a-f0-9-]{36}$/i.test(reference)) {
         return json({ success: false, code: "REQUEST_INVALID" }, 400, origin);
       }
       const { data, error } = await db.rpc("credit_store_wallet", {
@@ -356,7 +356,7 @@ Deno.serve(async (req) => {
     if (action === "discord_purchase_license") {
       if (!(await discordBotAuthorized(req))) return json({ success: false, code: "BOT_UNAUTHORIZED" }, 401, origin);
       const discordId = String(body.discord_id ?? "").trim();
-      if (!/^\\d{17,20}$/.test(discordId)) return json({ success: false, code: "DISCORD_ID_INVALID" }, 400, origin);
+      if (!/^\d{17,20}$/.test(discordId)) return json({ success: false, code: "DISCORD_ID_INVALID" }, 400, origin);
       const key = randomKey();
       const keyHash = await hmacHex(KEY_HASH_SECRET, key);
       const keyPrefix = key.slice(0, 16);
@@ -373,7 +373,7 @@ Deno.serve(async (req) => {
     if (action === "discord_list_licenses") {
       if (!(await discordBotAuthorized(req))) return json({ success: false, code: "BOT_UNAUTHORIZED" }, 401, origin);
       const discordId = String(body.discord_id ?? "").trim();
-      if (!/^\\d{17,20}$/.test(discordId)) return json({ success: false, code: "DISCORD_ID_INVALID" }, 400, origin);
+      if (!/^\d{17,20}$/.test(discordId)) return json({ success: false, code: "DISCORD_ID_INVALID" }, 400, origin);
       const { data, error } = await db.from("license_keys")
         .select("id,key_prefix,status,expires_at,bound_device_hash,created_at,discord_id_label")
         .eq("discord_id_label", discordId).order("created_at", { ascending: false }).limit(25);
@@ -386,7 +386,7 @@ Deno.serve(async (req) => {
       const discordId = String(body.discord_id ?? "").trim();
       const licenseId = String(body.license_id ?? "");
       const isAdmin = ADMIN_DISCORD_IDS.includes(discordId);
-      if (!/^\\d{17,20}$/.test(discordId) || !/^[0-9a-f-]{36}$/i.test(licenseId)) {
+      if (!/^\d{17,20}$/.test(discordId) || !/^[0-9a-f-]{36}$/i.test(licenseId)) {
         return json({ success: false, code: "REQUEST_INVALID" }, 400, origin);
       }
       const { data, error } = await db.rpc("discord_reset_hwid", {
