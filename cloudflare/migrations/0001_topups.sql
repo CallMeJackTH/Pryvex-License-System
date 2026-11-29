@@ -11,3 +11,4 @@ CREATE TABLE IF NOT EXISTS topups (
 );
 CREATE INDEX IF NOT EXISTS idx_topups_user_id ON topups(user_id);
 CREATE INDEX IF NOT EXISTS idx_topups_credited ON topups(credited);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_topups_claim_token ON topups(claim_token);
