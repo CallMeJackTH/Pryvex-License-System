@@ -119,7 +119,9 @@ Deno.serve(async (req) => {
     if (action === "verify") {
       const licenseKey = String(body.key ?? "").trim().toUpperCase();
       const deviceId = String(body.device_id ?? "").trim();
-      const discordLabel = String(body.discord_id ?? "").trim().slice(0, 32) || null;
+      // Discord identity is bound only by the authenticated Discord bot redemption flow.
+      // Never trust a Discord ID supplied by an untrusted Lua client.
+      const discordLabel = null;
 
       if (!/^PRYVEX-[A-Z0-9-]{12,64}$/.test(licenseKey)) {
         return json({ valid: false, code: "KEY_INVALID", error: "Invalid license key" }, 400, origin);
@@ -335,7 +337,7 @@ Deno.serve(async (req) => {
 
     if (action === "ban_user_keys") {
       const discordId = String(body.discord_id ?? "");
-      if (!/^\\d{17,20}$/.test(discordId)) return json({ error: "Invalid Discord user ID" }, 400, origin);
+      if (!/^\d{17,20}$/.test(discordId)) return json({ error: "Invalid Discord user ID" }, 400, origin);
       const { data: ownedKeys, error: lookupError } = await db.from("license_keys")
         .select("id").eq("discord_id_label", discordId);
       if (lookupError) throw lookupError;
