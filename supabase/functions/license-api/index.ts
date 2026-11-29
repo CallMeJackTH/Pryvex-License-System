@@ -72,6 +72,21 @@ async function decryptLicenseKey(value: string): Promise<string> {
   return new TextDecoder().decode(decrypted);
 }
 
+
+async function discordBotAuthorized(req: Request): Promise<boolean> {
+  const authorization = req.headers.get("Authorization") ?? "";
+  const token = authorization.replace(/^Bearer\\s+/i, "");
+  // Keep the legacy Node bot compatible while the Worker uses its dedicated credential.
+  if (token && token === SERVICE_ROLE_KEY) return true;
+  if (!token || token.length < 32) return false;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const { data, error } = await db.from("bot_api_credentials")
+    .select("name").eq("name", "discord-worker")
+    .eq("secret_sha256", hash).eq("is_active", true).maybeSingle();
+  return !error && Boolean(data);
+}
+
 function randomKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   const raw = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
@@ -227,7 +242,7 @@ Deno.serve(async (req) => {
     // Discord bot redemption: authenticated with the Supabase service-role secret.
     // Hashing happens here, using the same KEY_HASH_SECRET as key generation.
     if (action === "discord_redeem") {
-      if (req.headers.get("Authorization") !== `Bearer ${SERVICE_ROLE_KEY}`) {
+      if (!(await discordBotAuthorized(req))) {
         return json({ success: false, code: "BOT_UNAUTHORIZED", error: "Unauthorized" }, 401, origin);
       }
 
@@ -289,7 +304,7 @@ Deno.serve(async (req) => {
 
     // Discord bot: return a license key only to the Discord account bound to it.
     if (action === "discord_get_script") {
-      if (req.headers.get("Authorization") !== `Bearer ${SERVICE_ROLE_KEY}`) {
+      if (!(await discordBotAuthorized(req))) {
         return json({ success: false, code: "BOT_UNAUTHORIZED" }, 401, origin);
       }
       const licenseId = String(body.license_id ?? "");
@@ -309,6 +324,76 @@ Deno.serve(async (req) => {
       }
       const key = await decryptLicenseKey(String(license.key_encrypted ?? ""));
       return json({ success: true, key }, 200, origin);
+    }
+
+
+    if (action === "discord_wallet_balance") {
+      if (!(await discordBotAuthorized(req))) return json({ success: false, code: "BOT_UNAUTHORIZED" }, 401, origin);
+      const discordId = String(body.discord_id ?? "").trim();
+      if (!/^\\d{17,20}$/.test(discordId)) return json({ success: false, code: "DISCORD_ID_INVALID" }, 400, origin);
+      const { data, error } = await db.from("store_wallets").select("balance").eq("discord_id", discordId).maybeSingle();
+      if (error) throw error;
+      return json({ success: true, balance: Number(data?.balance ?? 0) }, 200, origin);
+    }
+
+    if (action === "discord_wallet_credit") {
+      if (!(await discordBotAuthorized(req))) return json({ success: false, code: "BOT_UNAUTHORIZED" }, 401, origin);
+      const discordId = String(body.discord_id ?? "").trim();
+      const amount = Number(body.amount ?? 0);
+      const reference = String(body.reference ?? "");
+      if (!/^\\d{17,20}$/.test(discordId) || !Number.isFinite(amount) || amount <= 0 || amount > 100000 || !/^TRUEMONEY-[a-f0-9-]{36}$/i.test(reference)) {
+        return json({ success: false, code: "REQUEST_INVALID" }, 400, origin);
+      }
+      const { data, error } = await db.rpc("credit_store_wallet", {
+        p_discord_id: discordId, p_amount: amount, p_reference: reference,
+        p_description: "TrueMoney top-up via Discord",
+        p_metadata: { source: "discord_worker", claim_reference: reference }
+      });
+      if (error) throw error;
+      return json(data, 200, origin);
+    }
+
+    if (action === "discord_purchase_license") {
+      if (!(await discordBotAuthorized(req))) return json({ success: false, code: "BOT_UNAUTHORIZED" }, 401, origin);
+      const discordId = String(body.discord_id ?? "").trim();
+      if (!/^\\d{17,20}$/.test(discordId)) return json({ success: false, code: "DISCORD_ID_INVALID" }, 400, origin);
+      const key = randomKey();
+      const keyHash = await hmacHex(KEY_HASH_SECRET, key);
+      const keyPrefix = key.slice(0, 16);
+      const encrypted = await encryptLicenseKey(key);
+      const { data, error } = await db.rpc("purchase_license_with_wallet", {
+        p_discord_id: discordId, p_key_hash: keyHash,
+        p_key_prefix: keyPrefix, p_key_encrypted: encrypted
+      });
+      if (error) throw error;
+      if (!data?.success) return json(data, 200, origin);
+      return json({ ...data, key }, 200, origin);
+    }
+
+    if (action === "discord_list_licenses") {
+      if (!(await discordBotAuthorized(req))) return json({ success: false, code: "BOT_UNAUTHORIZED" }, 401, origin);
+      const discordId = String(body.discord_id ?? "").trim();
+      if (!/^\\d{17,20}$/.test(discordId)) return json({ success: false, code: "DISCORD_ID_INVALID" }, 400, origin);
+      const { data, error } = await db.from("license_keys")
+        .select("id,key_prefix,status,expires_at,bound_device_hash,created_at,discord_id_label")
+        .eq("discord_id_label", discordId).order("created_at", { ascending: false }).limit(25);
+      if (error) throw error;
+      return json({ success: true, licenses: data ?? [] }, 200, origin);
+    }
+
+    if (action === "discord_reset_hwid") {
+      if (!(await discordBotAuthorized(req))) return json({ success: false, code: "BOT_UNAUTHORIZED" }, 401, origin);
+      const discordId = String(body.discord_id ?? "").trim();
+      const licenseId = String(body.license_id ?? "");
+      const isAdmin = ADMIN_DISCORD_IDS.includes(discordId);
+      if (!/^\\d{17,20}$/.test(discordId) || !/^[0-9a-f-]{36}$/i.test(licenseId)) {
+        return json({ success: false, code: "REQUEST_INVALID" }, 400, origin);
+      }
+      const { data, error } = await db.rpc("discord_reset_hwid", {
+        p_license_id: licenseId, p_discord_id: discordId, p_is_admin: isAdmin
+      });
+      if (error) throw error;
+      return json(data, 200, origin);
     }
 
     // All actions below require an authenticated Discord admin.
