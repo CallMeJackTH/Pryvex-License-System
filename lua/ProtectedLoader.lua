@@ -23,32 +23,87 @@ local function stop(message)
 end
 
 -- ============================================================================
---  PRYVEX </>  loading screen  -  "Sisyphus" black & white ink style
+--  PRYVEX loading screen  -  rebuilt frame-by-frame from the reference GIF
+--  (130 frames @ 20fps).  Stage is 960x540 and is scaled to fit any screen,
+--  the rest of the screen is pure black so it always looks full-screen.
 -- ============================================================================
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local ICON_ID = "rbxassetid://127972121421541"
-local TITLE_MAIN = "PRYVEX"
-local TITLE_TAG = "</>"
+-- ---------------------------------------------------------------- config ----
+local ICON_ID = "rbxassetid://127972121421541"      -- the "P" logo
+local EINSTEIN_ID = "rbxassetid://125501114682515"  -- Einstein picture
+local SHOW_STATUS = true       -- small status text + thin progress line at the bottom
+local MIN_EXIT_FRAME = 100     -- animation frames that must play before the exit glitch
 
-local STAGE_W, STAGE_H = 1024, 572
-local SLOPE_DEG = -35
-local UX, UY = math.cos(math.rad(SLOPE_DEG)), math.sin(math.rad(SLOPE_DEG))
+-- --------------------------------------------------------------- constants --
+local FRAME_T = 0.05
+local SW, SH = 960, 540
+local SX, SY = 14, -31                       -- centres the finished composition
+local LOGO_W, LOGO_H = 428, 305              -- size of the big "P"
+local BIG = Vector2.new(480, 269.5)
+local FIN = Vector2.new(271 + SX, 169.5 + SY)
+local FIN_SCALE = 258 / 428
+local PRY_X0, PRY_X1 = 73, 500
+local LIC_X0, LIC_X1 = 84, 485
 
 local BLACK = Color3.new(0, 0, 0)
 local WHITE = Color3.new(1, 1, 1)
 local function gray(v) return Color3.fromRGB(v, v, v) end
-local function pickFont(...)
-    for _, name in ipairs({...}) do
-        local ok, font = pcall(function() return Enum.Font[name] end)
-        if ok and font then return font end
-    end
-    return Enum.Font.GothamBold
-end
-local TITLE_FONT = pickFont("BebasNeue", "Oswald", "RobotoCondensed", "GothamBlack")
-local BAR_FONT = pickFont("Michroma", "Jura", "GothamBold")
 
+-- the P is made of two pieces (hook + stem) that fly in separately.
+-- {y0, y1, hookX0, hookX1, stemX0, stemX1}   (pixels inside the 428x305 logo)
+local BANDS = {
+    {0,98,3,429,nil,nil},
+    {98,104,311,393,77,202},
+    {104,110,308,390,74,196},
+    {110,116,305,387,72,189},
+    {116,122,302,384,69,181},
+    {122,128,296,381,67,174},
+    {128,134,195,378,64,167},
+    {134,140,188,375,62,160},
+    {140,146,180,372,60,157},
+    {146,152,173,370,57,155},
+    {152,158,166,366,55,152},
+    {158,164,162,361,52,149},
+    {164,170,159,355,50,147},
+    {170,176,156,348,48,144},
+    {176,182,153,339,45,142},
+    {182,188,151,327,43,139},
+    {188,194,148,311,41,136},
+    {194,200,145,173,39,134},
+    {200,206,142,164,36,131},
+    {206,212,139,155,34,129},
+    {212,218,137,147,32,126},
+    {218,305,nil,nil,-1,123},
+}
+
+-- keyframes, in GIF frames  {frame, value}
+local M_TBL = {{0,656},{1,535},{2,438},{3,352},{4,277},{5,218},{6,170},{7,132},{8,100},{9,73},{10,49},{11,29},{12,13},{13,4},{14,0}}
+local MOVE_TBL = {{32,0},{33,0.17},{34,0.379},{35,0.52},{36,0.637},{37,0.74},{38,0.823},{39,0.88},{40,0.927},{41,0.96},{42,0.984},{43,0.995},{44,1}}
+local PRY_TBL = {{43,0},{44,0.35},{46,0.75},{47,0.93},{48,1}}
+local LINE_TBL = {{50,0},{52,0.18},{54,0.55},{56,1}}
+local LIC_TBL = {{54,0},{56,0.65},{58,0.9},{60,1}}
+local EIN_TBL = {{49,0},{50,0.07},{52,0.31},{54,0.51},{56,0.66},{58,0.78},{60,0.88},{62,0.94},{64,0.99},{66,1}}
+local SHINE_BRIGHT = {{0,255},{2,205},{6,150},{10,150},{14,210},{17,255}}
+local SHINE_BAND = {{2,40},{6,450},{8,560}}
+local EXIT_BRIGHT = {{0,1},{2,0.9},{4,0.7},{6,0.5},{8,0.3},{10,0.1},{11,0}}
+
+local function interp(tbl, f)
+    local n = #tbl
+    if f <= tbl[1][1] then return tbl[1][2] end
+    if f >= tbl[n][1] then return tbl[n][2] end
+    for i = 1, n - 1 do
+        local a, b = tbl[i], tbl[i + 1]
+        if f <= b[1] then
+            local u = (f - a[1]) / (b[1] - a[1])
+            return a[2] + (b[2] - a[2]) * u
+        end
+    end
+    return tbl[n][2]
+end
+
+-- ----------------------------------------------------------------- helpers --
 local function make(class, props, parent)
     local inst = Instance.new(class)
     for k, v in pairs(props) do inst[k] = v end
@@ -56,192 +111,268 @@ local function make(class, props, parent)
     return inst
 end
 
-local function round(inst, radius)
-    return make("UICorner", { CornerRadius = radius }, inst)
+local function mont(weight, italic)
+    local ok, face = pcall(function()
+        return Font.new("rbxasset://fonts/families/Montserrat.json", weight,
+            italic and Enum.FontStyle.Italic or Enum.FontStyle.Normal)
+    end)
+    if ok and face then return face end
+    return Font.fromEnum(Enum.Font.GothamBlack)
 end
 
-local function outline(inst, color, thickness, transparency)
-    return make("UIStroke", {
-        Color = color, Thickness = thickness, Transparency = transparency or 0,
-    }, inst)
+local function newTint(list, obj, left, width)
+    local g = make("UIGradient", { Enabled = false }, obj)
+    list[#list + 1] = { grad = g, left = left, width = width }
 end
 
-local function circle(parent, cx, cy, d, color, transparency, z)
-    local f = make("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromOffset(cx, cy),
-        Size = UDim2.fromOffset(d, d),
-        BackgroundColor3 = color,
-        BackgroundTransparency = transparency or 0,
-        BorderSizePixel = 0,
-        ZIndex = z or 1,
-    }, parent)
-    round(f, UDim.new(0.5, 0))
-    return f
-end
+local PRY_LETTERS = { {"P", 93}, {"R", 164}, {"Y", 240.5}, {"V", 312.5}, {"E", 377.5}, {"X", 446} }
+local LIC_LETTERS = { {"L", 84.5}, {"I", 140.5}, {"C", 198.5}, {"E", 261}, {"N", 324.5}, {"C", 391.5}, {"E", 454} }
 
--- A capsule drawn from point (x1,y1) to (x2,y2): used for the body parts.
-local function limb(parent, x1, y1, x2, y2, thick, z)
-    local dx, dy = x2 - x1, y2 - y1
-    local len = math.sqrt(dx * dx + dy * dy)
-    local f = make("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2),
-        Size = UDim2.fromOffset(len + thick * 0.6, thick),
-        Rotation = math.deg(math.atan2(dy, dx)),
-        BackgroundColor3 = WHITE,
-        BorderSizePixel = 0,
-        ZIndex = z or 1,
-    }, parent)
-    round(f, UDim.new(0.5, 0))
-    outline(f, BLACK, 2)
-    make("UIGradient", {
-        Color = ColorSequence.new(gray(238), gray(110)),
-        Rotation = 90,
-    }, f)
-    return f
-end
-
--- Rectangle whose top edge passes through (ax,ay) at the given angle.
-local function edgeRect(parent, ax, ay, angleDeg, w, h, t, z)
-    local th = math.rad(angleDeg)
-    local mx, my = ax + math.cos(th) * t, ay + math.sin(th) * t
-    local vx, vy = (h / 2) * math.sin(th), -(h / 2) * math.cos(th)
-    return make("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromOffset(mx - vx, my - vy),
-        Size = UDim2.fromOffset(w, h),
-        Rotation = angleDeg,
-        BorderSizePixel = 0,
-        BackgroundColor3 = WHITE,
-        ZIndex = z or 1,
-    }, parent)
-end
-
-local gui, root, fillBar, barLabel, statusLabel, detailLabel, loopConn
-local targetPct, shownPct = 4, 0
-
-local function buildRamp(stage)
-    local rng = Random.new(42)
-    local W, H = 2200, 1000
-    local ramp = edgeRect(stage, 430, 490, SLOPE_DEG, W, H, 450, 2)
-    ramp.Name = "Slope"
-    make("UIGradient", {
-        Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, gray(214)),
-            ColorSequenceKeypoint.new(0.16, gray(150)),
-            ColorSequenceKeypoint.new(0.42, gray(38)),
-            ColorSequenceKeypoint.new(1, gray(4)),
-        }),
-        Rotation = 90,
-    }, ramp)
-    outline(ramp, BLACK, 3)
-
-    for _ = 1, 150 do -- ink hatching parallel to the slope
-        local len = rng:NextNumber(50, 280)
-        make("Frame", {
-            Position = UDim2.fromOffset(rng:NextNumber(380, 1950), rng:NextNumber(6, 620)),
-            Size = UDim2.fromOffset(len, rng:NextInteger(1, 2)),
-            Rotation = rng:NextNumber(-3, 3),
-            BackgroundColor3 = BLACK,
-            BackgroundTransparency = rng:NextNumber(0.3, 0.8),
-            BorderSizePixel = 0,
-        }, ramp)
+-- Builds the whole composition. static=true gives the finished picture (used
+-- for the glitch slices), static=false gives the animated one.
+local function buildComp(parent, static)
+    local C = { tints = {} }
+    local pryParent, licParent = parent, parent
+    if not static then
+        C.pryClip = make("Frame", { BackgroundTransparency = 1, ClipsDescendants = true,
+            Size = UDim2.fromOffset(0, SH), ZIndex = 3 }, parent)
+        C.licClip = make("Frame", { BackgroundTransparency = 1, ClipsDescendants = true,
+            Size = UDim2.fromOffset(0, SH), ZIndex = 3 }, parent)
+        pryParent, licParent = C.pryClip, C.licClip
     end
 
-    for _ = 1, 120 do -- rock chunks
-        local x = rng:NextNumber(420, 1950)
-        local y = rng:NextNumber(10, 560)
-        local sx, sy = rng:NextNumber(18, 74), rng:NextNumber(12, 42)
-        local lit = math.clamp(math.floor(232 - y * 0.30), 70, 232)
-        local rock = make("Frame", {
-            Position = UDim2.fromOffset(x, y),
-            Size = UDim2.fromOffset(sx, sy),
-            Rotation = rng:NextNumber(-28, 28),
-            BackgroundColor3 = gray(lit),
-            BorderSizePixel = 0,
-        }, ramp)
-        round(rock, UDim.new(0, rng:NextInteger(5, 12)))
-        outline(rock, BLACK, 2)
-        make("UIGradient", {
-            Color = ColorSequence.new(WHITE, gray(150)),
-            Rotation = rng:NextInteger(30, 120),
-        }, rock)
+    -- the P logo ---------------------------------------------------------------
+    local logo = make("Frame", { Name = "Logo", AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromOffset(BIG.X, BIG.Y), Size = UDim2.fromOffset(LOGO_W, LOGO_H),
+        BackgroundTransparency = 1, ZIndex = 3 }, parent)
+    local logoScale = make("UIScale", { Scale = 1 }, logo)
+    local full = make("ImageLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+        Image = ICON_ID, ScaleType = Enum.ScaleType.Fit, Visible = false, ZIndex = 2 }, logo)
+    if static then
+        logo.Position = UDim2.fromOffset(FIN.X, FIN.Y)
+        logoScale.Scale = FIN_SCALE
+        full.Visible = true
+    end
+    C.logo, C.logoScale, C.full = logo, logoScale, full
+    newTint(C.tints, full, 142 + SX, 258)
+
+    if not static then
+        local intro = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3 }, logo)
+        C.intro = intro
+        C.pieces = {}
+        for k = 3, 0, -1 do
+            local trans = (k == 0) and 0 or (0.5 + (k - 1) * 0.16)
+            local pair = {}
+            for _, kind in ipairs({ "hook", "stem" }) do
+                local cont = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+                    ZIndex = 10 - k }, intro)
+                for _, b in ipairs(BANDS) do
+                    local x0, x1
+                    if kind == "hook" then x0, x1 = b[3], b[4] else x0, x1 = b[5], b[6] end
+                    if x0 then
+                        local band = make("Frame", { BackgroundTransparency = 1, ClipsDescendants = true,
+                            Position = UDim2.fromOffset(x0, b[1]),
+                            Size = UDim2.fromOffset(x1 - x0, b[2] - b[1]) }, cont)
+                        make("ImageLabel", { BackgroundTransparency = 1, Image = ICON_ID,
+                            ScaleType = Enum.ScaleType.Fit, ImageTransparency = trans,
+                            Position = UDim2.fromOffset(-x0, -b[1]),
+                            Size = UDim2.fromOffset(LOGO_W, LOGO_H) }, band)
+                    end
+                end
+                pair[kind] = cont
+            end
+            C.pieces[k] = pair
+        end
     end
 
-    for _ = 1, 40 do -- dark pits
-        local s = rng:NextNumber(10, 34)
-        local pit = make("Frame", {
-            Position = UDim2.fromOffset(rng:NextNumber(420, 1950), rng:NextNumber(14, 520)),
-            Size = UDim2.fromOffset(s * 1.5, s),
-            Rotation = rng:NextNumber(-20, 20),
-            BackgroundColor3 = BLACK,
-            BackgroundTransparency = 0.1,
-            BorderSizePixel = 0,
-        }, ramp)
-        round(pit, UDim.new(0.5, 0))
+    -- PRYVEX -------------------------------------------------------------------
+    local facePry = mont(Enum.FontWeight.ExtraBold, true)
+    for _, l in ipairs(PRY_LETTERS) do
+        local lab = make("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromOffset(l[2] + SX, 332 + SY), Size = UDim2.fromOffset(120, 120),
+            BackgroundTransparency = 1, FontFace = facePry, Text = l[1], TextSize = 74,
+            TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Center,
+            TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 3 }, pryParent)
+        newTint(C.tints, lab, l[2] + SX - 30, 60)
+    end
+
+    -- thin line ----------------------------------------------------------------
+    C.line = make("Frame", { Position = UDim2.fromOffset(75 + SX, 376 + SY),
+        Size = UDim2.fromOffset(static and 390 or 0, 2), BackgroundColor3 = gray(150),
+        BorderSizePixel = 0, ZIndex = 3 }, parent)
+    newTint(C.tints, C.line, 75 + SX, 390)
+
+    -- LICENCE ------------------------------------------------------------------
+    local faceLic = mont(Enum.FontWeight.Medium, true)
+    for _, l in ipairs(LIC_LETTERS) do
+        local lab = make("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromOffset(l[2] + SX, 403 + SY), Size = UDim2.fromOffset(80, 80),
+            BackgroundTransparency = 1, FontFace = faceLic, Text = l[1], TextSize = 34,
+            TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Center,
+            TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 3 }, licParent)
+        newTint(C.tints, lab, l[2] + SX - 14, 28)
+    end
+
+    -- Einstein -----------------------------------------------------------------
+    C.mask = make("Frame", { Position = UDim2.fromOffset(500 + SX, 94 + SY),
+        Size = UDim2.fromOffset(450, static and 450 or 0), BackgroundTransparency = 1,
+        ClipsDescendants = true, ZIndex = 2 }, parent)
+    make("ImageLabel", { BackgroundTransparency = 1, Image = EINSTEIN_ID,
+        ScaleType = Enum.ScaleType.Stretch, Position = UDim2.fromOffset(313 - 500, 16 - 94),
+        Size = UDim2.fromOffset(726, 544), ZIndex = 1 }, C.mask)
+    if not static then
+        for y = 2, 440, 6 do  -- faint scanlines over the picture
+            make("Frame", { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(450, 1),
+                BackgroundColor3 = BLACK, BackgroundTransparency = 0.86, BorderSizePixel = 0,
+                ZIndex = 2 }, C.mask)
+        end
+        C.einLine = make("Frame", { Position = UDim2.fromOffset(500 + SX, 94 + SY),
+            Size = UDim2.fromOffset(450, 2), BackgroundColor3 = gray(205), BorderSizePixel = 0,
+            Visible = false, ZIndex = 4 }, parent)
+    end
+    return C
+end
+
+local function buildStrips(parent)
+    local strips = {}
+    for y0 = 0, SH - 1, 18 do
+        local strip = make("Frame", { Position = UDim2.fromOffset(0, y0),
+            Size = UDim2.fromOffset(SW, math.min(18, SH - y0)), BackgroundTransparency = 1,
+            ClipsDescendants = true }, parent)
+        local holder = make("Frame", { Position = UDim2.fromOffset(0, -y0),
+            Size = UDim2.fromOffset(SW, SH), BackgroundTransparency = 1 }, strip)
+        buildComp(holder, true)
+        strips[#strips + 1] = { strip = strip, holder = holder, y0 = y0 }
+    end
+    return strips
+end
+
+local function scramble(strips, rng)
+    local i = 1
+    while i <= #strips do
+        local run = rng:NextInteger(1, 4)
+        local r = rng:NextNumber()
+        local dx, vis = 0, true
+        if r < 0.16 then vis = false elseif r < 0.62 then dx = rng:NextInteger(-30, 36) end
+        for j = i, math.min(#strips, i + run - 1) do
+            strips[j].strip.Visible = vis
+            strips[j].holder.Position = UDim2.fromOffset(dx, -strips[j].y0)
+        end
+        i = i + run
     end
 end
 
-local function buildHero(stage, rng)
-    local pusher = make("Frame", {
-        Name = "Pusher", BackgroundTransparency = 1,
-        Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(0, 0), ZIndex = 5,
-    }, stage)
-
-    -- ----- the boulder ------------------------------------------------------
-    local BCx, BCy, BD = 668, 168, 230
-    local R = BD / 2
-    local boulder = circle(pusher, BCx, BCy, BD, gray(238), 0, 4)
-    for _ = 1, 30 do
-        local a = rng:NextNumber(0, math.pi * 2)
-        local r = R * 0.72 * math.sqrt(rng:NextNumber())
-        local d = rng:NextNumber(10, 40)
-        local c = circle(boulder, R + math.cos(a) * r, R + math.sin(a) * r, d,
-            gray(rng:NextInteger(150, 215)), 0.1)
-        outline(c, BLACK, 1.5)
-        circle(c, d * 0.42, d * 0.42, d * 0.32, WHITE, 0.25)
+-- ------------------------------------------------------------ animation -----
+local function applyMain(C, fr)
+    local jitter = (fr >= 16 and fr < 17)
+    local introOn = fr >= 0 and (fr < 14.5 or jitter)
+    C.intro.Visible = introOn
+    C.full.Visible = (fr >= 14.5) and not jitter
+    if introOn then
+        local m = interp(M_TBL, fr)
+        local vel = math.max(0, interp(M_TBL, fr - 0.5) - interp(M_TBL, fr + 0.5))
+        local jh, js = 0, 0
+        if jitter then jh, js = 37, -17 end
+        for k = 0, 3 do
+            local mk = m + k * 0.5 * vel
+            C.pieces[k].hook.Position = UDim2.fromOffset(mk + jh, -0.18 * mk)
+            C.pieces[k].stem.Position = UDim2.fromOffset(-mk + js, 0.45 * mk)
+        end
     end
-    for _ = 1, 70 do
-        local a = rng:NextNumber(0, math.pi * 2)
-        local r = R * 0.9 * math.sqrt(rng:NextNumber())
-        make("Frame", {
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.fromOffset(R + math.cos(a) * r, R + math.sin(a) * r),
-            Size = UDim2.fromOffset(rng:NextInteger(4, 16), 2),
-            Rotation = rng:NextInteger(0, 180),
-            BackgroundColor3 = BLACK,
-            BackgroundTransparency = rng:NextNumber(0.1, 0.5),
-            BorderSizePixel = 0,
-        }, boulder)
+
+    local p = interp(MOVE_TBL, fr)
+    C.logo.Position = UDim2.fromOffset(BIG.X + (FIN.X - BIG.X) * p, BIG.Y + (FIN.Y - BIG.Y) * p)
+    C.logoScale.Scale = 1 + (FIN_SCALE - 1) * p
+
+    C.pryClip.Size = UDim2.fromOffset(PRY_X0 + interp(PRY_TBL, fr) * (PRY_X1 - PRY_X0), SH)
+    C.licClip.Size = UDim2.fromOffset(LIC_X0 + interp(LIC_TBL, fr) * (LIC_X1 - LIC_X0), SH)
+    C.line.Size = UDim2.fromOffset(390 * interp(LINE_TBL, fr), 2)
+
+    local prog = interp(EIN_TBL, fr)
+    local h = (prog >= 1) and 450 or 432 * prog
+    C.mask.Size = UDim2.fromOffset(450, h)
+    C.einLine.Visible = prog > 0 and prog < 1
+    C.einLine.Position = UDim2.fromOffset(500 + SX, 94 + SY + h - 1)
+end
+
+local function applyShine(C, b, bandX)
+    local v = math.floor(b + 0.5)
+    local base = Color3.fromRGB(v, v, v)
+    for _, e in ipairs(C.tints) do
+        local s = (bandX - e.left) / e.width
+        local bw = math.min(0.9, 70 / e.width)
+        e.grad.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, base),
+            ColorSequenceKeypoint.new(0.5 - bw / 2, base),
+            ColorSequenceKeypoint.new(0.5, WHITE),
+            ColorSequenceKeypoint.new(0.5 + bw / 2, base),
+            ColorSequenceKeypoint.new(1, base),
+        })
+        e.grad.Offset = Vector2.new(math.clamp(s - 0.5, -1, 1), 0)
+        e.grad.Enabled = true
     end
-    local shade = circle(pusher, BCx, BCy, BD, BLACK, 0, 5)
-    make("UIGradient", {
-        Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 1),
-            NumberSequenceKeypoint.new(0.45, 0.86),
-            NumberSequenceKeypoint.new(1, 0.3),
-        }),
-        Rotation = 45,
-    }, shade)
-    outline(shade, BLACK, 3.5)
+end
 
-    -- ----- the man ----------------------------------------------------------
-    local S = { 553, 275 }   -- shoulder
-    local H = { 503, 342 }   -- hip
-    limb(pusher, H[1], H[2], 470, 415, 25, 1)      -- back leg
-    limb(pusher, 470, 415, 437, 490, 18, 1)
-    limb(pusher, H[1], H[2], 572, 350, 27, 2)      -- front leg
-    limb(pusher, 572, 350, 526, 418, 19, 2)
-    limb(pusher, S[1], S[2], H[1], H[2], 38, 3)    -- torso
-    local head = circle(pusher, 545, 252, 31, gray(228), 0, 4)  -- head
-    outline(head, BLACK, 2)
-    limb(pusher, S[1] - 6, S[2] + 3, 563, 230, 15, 6)  -- arms
-    limb(pusher, 563, 230, 572, 227, 14, 6)
-    limb(pusher, S[1], S[2], 573, 265, 15, 6)
-    limb(pusher, 573, 265, 582, 243, 14, 6)
+local function clearShine(C)
+    for _, e in ipairs(C.tints) do e.grad.Enabled = false end
+end
 
-    return pusher, boulder
+-- ------------------------------------------------------------------ state ----
+local S = { target = 4, shown = 0 }
+
+local function cleanup()
+    if S.conn then S.conn:Disconnect() S.conn = nil end
+    if S.gui then S.gui:Destroy() S.gui = nil end
+end
+
+local function startLoop()
+    local rng = Random.new()
+    local settled, lastShine, strips, glitchOn, lastG, finished = false, false, nil, false, -1, false
+    S.conn = RunService.RenderStepped:Connect(function(dt)
+        local now = os.clock()
+        local fr = (now - S.t0) / FRAME_T
+
+        S.shown = S.shown + (S.target - S.shown) * math.min(1, dt * 6)
+        if S.fill then S.fill.Size = UDim2.fromScale(math.clamp(S.shown / 100, 0, 1), 1) end
+
+        if not settled then
+            applyMain(S.comp, math.min(fr, 70))
+            if fr >= 70 then settled = true end
+        end
+
+        if S.exitAt then
+            local g = (now - S.exitAt) / FRAME_T
+            if lastShine then clearShine(S.comp) lastShine = false end
+            if not strips then strips = buildStrips(S.glitchLayer) end
+            if g >= 2 and not glitchOn then
+                glitchOn = true
+                S.mainRoot.Visible = false
+                S.glitchLayer.Visible = true
+            end
+            if glitchOn and math.floor(g) ~= lastG then
+                lastG = math.floor(g)
+                scramble(strips, rng)
+            end
+            S.fade.BackgroundTransparency = interp(EXIT_BRIGHT, g)
+            if g >= 11 and not finished then
+                finished = true
+                S.stage.Visible = false
+                S.fade.BackgroundTransparency = 0
+                TweenService:Create(S.fade, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
+                TweenService:Create(S.root, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
+                task.delay(0.35, cleanup)
+            end
+        elseif fr >= 84 then
+            local ph = (fr - 84) % 52              -- the shine repeats while loading
+            if ph < 17 then
+                applyShine(S.comp, interp(SHINE_BRIGHT, ph), interp(SHINE_BAND, ph))
+                lastShine = true
+            elseif lastShine then
+                clearShine(S.comp)
+                lastShine = false
+            end
+        end
+    end)
 end
 
 local function createPreloader()
@@ -256,195 +387,69 @@ local function createPreloader()
     local old = parent:FindFirstChild("PryvexPreLoader")
     if old then old:Destroy() end
 
-    local rng = Random.new(1337)
+    S.gui = make("ScreenGui", { Name = "PryvexPreLoader", ResetOnSpawn = false,
+        IgnoreGuiInset = true, DisplayOrder = 100000,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, nil)
+    S.root = make("Frame", { Name = "Root", Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK,
+        BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 1 }, S.gui)
 
-    gui = make("ScreenGui", {
-        Name = "PryvexPreLoader", ResetOnSpawn = false, IgnoreGuiInset = true,
-        DisplayOrder = 100000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-    }, nil)
-
-    root = make("CanvasGroup", {
-        Name = "Root", Size = UDim2.fromScale(1, 1),
-        BackgroundColor3 = gray(20), BorderSizePixel = 0, GroupTransparency = 1,
-    }, gui)
-
-    -- stars --------------------------------------------------------------
-    for _ = 1, 80 do
-        local s = rng:NextInteger(1, 3)
-        local star = make("Frame", {
-            Size = UDim2.fromOffset(s, s),
-            Position = UDim2.fromScale(rng:NextNumber(), rng:NextNumber()),
-            BackgroundColor3 = WHITE,
-            BackgroundTransparency = rng:NextNumber(0.1, 0.6),
-            BorderSizePixel = 0, ZIndex = 2,
-        }, root)
-        round(star, UDim.new(0.5, 0))
-        TweenService:Create(star, TweenInfo.new(rng:NextNumber(1, 3),
-            Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, rng:NextNumber(0, 2)),
-            { BackgroundTransparency = 0.95 }):Play()
-    end
-
-    -- vignette -----------------------------------------------------------
-    local function vignette(pos, size, rot)
-        local f = make("Frame", {
-            Position = pos, Size = size, BackgroundColor3 = BLACK,
-            BorderSizePixel = 0, ZIndex = 3,
-        }, root)
-        make("UIGradient", { Transparency = NumberSequence.new(0.05, 1), Rotation = rot }, f)
-    end
-    vignette(UDim2.fromScale(0, 0), UDim2.fromScale(1, 0.3), 90)
-    vignette(UDim2.fromScale(0, 0.7), UDim2.fromScale(1, 0.3), 270)
-    vignette(UDim2.fromScale(0, 0), UDim2.fromScale(0.25, 1), 0)
-    vignette(UDim2.fromScale(0.75, 0), UDim2.fromScale(0.25, 1), 180)
-
-    -- stage (1024x572, scaled to fit) -------------------------------------
-    local stage = make("Frame", {
-        Name = "Stage", AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(STAGE_W, STAGE_H),
-        BackgroundTransparency = 1, ZIndex = 4,
-    }, root)
-    local uiScale = make("UIScale", {}, stage)
+    S.stage = make("Frame", { Name = "Stage", AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(SW, SH),
+        BackgroundTransparency = 1, ZIndex = 2 }, S.root)
+    local uiScale = make("UIScale", {}, S.stage)
     local function fit()
-        local a = root.AbsoluteSize
-        uiScale.Scale = math.max(0.1, math.min(a.X / STAGE_W, a.Y / STAGE_H))
+        local a = S.root.AbsoluteSize
+        uiScale.Scale = math.max(0.1, math.min(a.X / SW, a.Y / SH))
     end
-    root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+    S.root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 
-    -- the glowing sun with the title --------------------------------------
-    local SX, SY, SD = 355, 180, 236
-    local glows = {}
-    for i = 7, 1, -1 do
-        local g = circle(stage, SX, SY, SD + i * 70, WHITE, 0.8 + i * 0.027, 1)
-        glows[#glows + 1] = g
-        TweenService:Create(g, TweenInfo.new(2.2, Enum.EasingStyle.Sine,
-            Enum.EasingDirection.InOut, -1, true), { BackgroundTransparency = math.min(0.99, g.BackgroundTransparency + 0.035) }):Play()
+    S.mainRoot = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 1 }, S.stage)
+    S.comp = buildComp(S.mainRoot, false)
+    S.glitchLayer = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+        Visible = false, ZIndex = 2 }, S.stage)
+
+    if SHOW_STATUS then
+        S.status = make("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromOffset(SW / 2, 504), Size = UDim2.fromOffset(700, 20),
+            BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, Text = "",
+            TextColor3 = gray(170), TextSize = 15, ZIndex = 10 }, S.stage)
+        local track = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromOffset(SW / 2, 521), Size = UDim2.fromOffset(320, 2),
+            BackgroundColor3 = gray(36), BorderSizePixel = 0, ZIndex = 10 }, S.stage)
+        S.fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE,
+            BorderSizePixel = 0, ZIndex = 11 }, track)
+        S.detail = make("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromOffset(SW / 2, 535), Size = UDim2.fromOffset(700, 16),
+            BackgroundTransparency = 1, Font = Enum.Font.Gotham, Text = "",
+            TextColor3 = gray(100), TextSize = 12, ZIndex = 10 }, S.stage)
     end
-    local core = circle(stage, SX, SY, SD, WHITE, 0, 2)
-    outline(core, WHITE, 8, 0.55)
-    TweenService:Create(core, TweenInfo.new(2.2, Enum.EasingStyle.Sine,
-        Enum.EasingDirection.InOut, -1, true), { Size = UDim2.fromOffset(SD + 10, SD + 10) }):Play()
 
-    make("TextLabel", {
-        Name = "Title", AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromOffset(SX, SY - 10), Size = UDim2.fromOffset(SD, 90),
-        BackgroundTransparency = 1, Font = TITLE_FONT, Text = TITLE_MAIN,
-        TextColor3 = gray(10), TextSize = 82, ZIndex = 3,
-    }, stage)
-    make("TextLabel", {
-        Name = "Tag", AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromOffset(SX + 2, SY + 58), Size = UDim2.fromOffset(SD, 50),
-        BackgroundTransparency = 1, Font = TITLE_FONT, Text = TITLE_TAG,
-        TextColor3 = gray(10), TextSize = 54, ZIndex = 3,
-    }, stage)
+    S.fade = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK,
+        BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 50 }, S.root)
 
-    -- slope, boulder, man ---------------------------------------------------
-    buildRamp(stage)
-    local pusher, boulder = buildHero(stage, rng)
-
-    -- progress bar ------------------------------------------------------------
-    local bar = make("Frame", {
-        Name = "Bar", AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromOffset(512, 531), Size = UDim2.fromOffset(501, 42),
-        BackgroundColor3 = gray(14), BorderSizePixel = 0, ZIndex = 8,
-    }, stage)
-    round(bar, UDim.new(0, 10))
-    outline(bar, WHITE, 2.5)
-    local inner = make("Frame", {
-        Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8),
-        BackgroundTransparency = 1, ZIndex = 8,
-    }, bar)
-    fillBar = make("Frame", {
-        Size = UDim2.fromScale(0.02, 1), BackgroundColor3 = WHITE,
-        BorderSizePixel = 0, ZIndex = 8,
-    }, inner)
-    round(fillBar, UDim.new(0, 7))
-    make("UIGradient", { Color = ColorSequence.new(gray(70), gray(200)) }, fillBar)
-    barLabel = make("TextLabel", {
-        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-        Font = BAR_FONT, Text = "LOADING... 0%",
-        TextColor3 = WHITE, TextSize = 15, ZIndex = 9,
-    }, bar)
-    outline(barLabel, BLACK, 1.2, 0.35)
-
-    statusLabel = make("TextLabel", {
-        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(512, 489),
-        Size = UDim2.fromOffset(700, 18), BackgroundTransparency = 1,
-        Font = Enum.Font.GothamMedium, Text = "INITIALIZING",
-        TextColor3 = gray(190), TextSize = 12, ZIndex = 8,
-    }, stage)
-    detailLabel = make("TextLabel", {
-        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(512, 563),
-        Size = UDim2.fromOffset(700, 14), BackgroundTransparency = 1,
-        Font = Enum.Font.Gotham, Text = "",
-        TextColor3 = gray(120), TextSize = 10, ZIndex = 8,
-    }, stage)
-
-    -- HUD (screen corners) --------------------------------------------------
-    local icon = make("ImageLabel", {
-        Name = "PryvexIcon", BackgroundTransparency = 1,
-        Position = UDim2.fromOffset(24, 28), Size = UDim2.fromOffset(46, 46),
-        Image = ICON_ID, ScaleType = Enum.ScaleType.Fit, ZIndex = 6,
-    }, root)
-    make("TextLabel", {
-        BackgroundTransparency = 1, Position = UDim2.fromOffset(78, 30),
-        Size = UDim2.fromOffset(200, 22), Font = TITLE_FONT,
-        Text = TITLE_MAIN .. " " .. TITLE_TAG, TextColor3 = WHITE, TextSize = 20,
-        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 6,
-    }, root)
-    make("TextLabel", {
-        BackgroundTransparency = 1, Position = UDim2.fromOffset(78, 52),
-        Size = UDim2.fromOffset(200, 16), Font = Enum.Font.GothamMedium,
-        Text = "PREMIUM LOADER", TextColor3 = gray(140), TextSize = 10,
-        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 6,
-    }, root)
-    make("TextLabel", {
-        AnchorPoint = Vector2.new(1, 1), BackgroundTransparency = 1,
-        Position = UDim2.new(1, -22, 1, -14), Size = UDim2.fromOffset(240, 14),
-        Font = Enum.Font.Gotham, Text = "PLACE ID: " .. tostring(game.PlaceId),
-        TextColor3 = gray(100), TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6,
-    }, root)
-
-    gui.Parent = parent
+    S.gui.Parent = parent
     fit()
-    TweenService:Create(root, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { GroupTransparency = 0 }):Play()
-
-    -- animation loop ----------------------------------------------------------
-    local t0, lastPct = os.clock(), -1
-    loopConn = RunService.RenderStepped:Connect(function(dt)
-        local t = os.clock() - t0
-        boulder.Rotation = (t * 16) % 360
-        local push = 5 * math.sin(t * 2.2)
-        pusher.Position = UDim2.fromOffset(UX * push, UY * push)
-
-        shownPct = shownPct + (targetPct - shownPct) * math.min(1, dt * 6)
-        fillBar.Size = UDim2.new(math.clamp(shownPct / 100, 0.02, 1), 0, 1, 0)
-        local pct = math.floor(shownPct + 0.5)
-        if pct ~= lastPct then
-            lastPct = pct
-            barLabel.Text = "LOADING... " .. pct .. "%"
-        end
-    end)
+    S.t0 = os.clock()
+    TweenService:Create(S.root, TweenInfo.new(0.15), { BackgroundTransparency = 0 }):Play()
+    startLoop()
 end
 
 local function setProgress(percent, status, detail)
-    targetPct = math.clamp(tonumber(percent) or 0, 0, 100)
-    if statusLabel then statusLabel.Text = string.upper(status or "") end
-    if detailLabel then detailLabel.Text = detail or "" end
+    S.target = math.clamp(tonumber(percent) or 0, 0, 100)
+    if S.status then S.status.Text = string.upper(status or "") end
+    if S.detail then S.detail.Text = detail or "" end
 end
 
+-- Waits until the intro has played, then plays the glitch-out and removes the UI.
 local function closePreloader()
-    if not gui then return end
-    local g, r, c = gui, root, loopConn
-    gui = nil
-    if r then
-        TweenService:Create(r, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-            { GroupTransparency = 1 }):Play()
-    end
-    task.delay(0.45, function()
-        if c then c:Disconnect() end
-        g:Destroy()
-    end)
+    if not S.gui or S.closing then return end
+    S.closing = true
+    while S.gui and os.clock() - S.t0 < MIN_EXIT_FRAME * FRAME_T do task.wait(0.05) end
+    if not S.gui then return end
+    S.exitAt = os.clock()
+    local deadline = S.exitAt + 11 * FRAME_T + 0.45
+    while S.gui and os.clock() < deadline do task.wait(0.05) end
+    cleanup()
 end
 
 createPreloader()
@@ -602,3 +607,5 @@ if not runOk then
 end
 
 return result
+   env.DeviceId = deviceId
+end
