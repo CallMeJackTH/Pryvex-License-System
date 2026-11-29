@@ -25,7 +25,7 @@ async function digest(value: string) {
 }
 
 async function discordBotAuthorized(req: Request) {
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "");
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token || token.length < 32) return false;
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
   const hash = [...bytes].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -65,7 +65,7 @@ Deno.serve(async req => {
       if (!(await discordBotAuthorized(req))) return reply({ success: false, error: "Unauthorized" }, 401, origin);
       const scriptId = String(body.script_id ?? "");
       const discordId = String(body.discord_id ?? "");
-      if (!/^\\d{17,20}$/.test(discordId) || !/^[0-9a-f-]{36}$/i.test(scriptId)) {
+      if (!/^\d{17,20}$/.test(discordId) || !/^[0-9a-f-]{36}$/i.test(scriptId)) {
         return reply({ success: false, error: "Invalid request" }, 400, origin);
       }
       const { data: script, error } = await db.from("protected_lua_scripts")
