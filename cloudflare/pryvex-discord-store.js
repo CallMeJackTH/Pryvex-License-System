@@ -281,11 +281,13 @@ function formatBaht(satang) {
 }
 
 function bannerUrl(env) {
+  // Keep the previously supplied Pryvex Store GIF as the default artwork.
+  // STORE_BANNER_GIF can still override it without requiring a code change.
+  const configured = env.STORE_BANNER_GIF ||
+    "https://i.ibb.co/RTC9Xhz9/pryvex-store-banner-16x9.gif";
+
   try {
-    if (!env.STORE_BANNER_GIF) return null;
-
-    const url = new URL(env.STORE_BANNER_GIF);
-
+    const url = new URL(configured);
     return url.protocol === "https:" ? url.href : null;
   } catch {
     return null;
