@@ -41,6 +41,15 @@ local UX, UY = math.cos(math.rad(SLOPE_DEG)), math.sin(math.rad(SLOPE_DEG))
 local BLACK = Color3.new(0, 0, 0)
 local WHITE = Color3.new(1, 1, 1)
 local function gray(v) return Color3.fromRGB(v, v, v) end
+local function pickFont(...)
+    for _, name in ipairs({...}) do
+        local ok, font = pcall(function() return Enum.Font[name] end)
+        if ok and font then return font end
+    end
+    return Enum.Font.GothamBold
+end
+local TITLE_FONT = pickFont("BebasNeue", "Oswald", "RobotoCondensed", "GothamBlack")
+local BAR_FONT = pickFont("Michroma", "Jura", "GothamBold")
 
 local function make(class, props, parent)
     local inst = Instance.new(class)
@@ -323,14 +332,14 @@ local function createPreloader()
     make("TextLabel", {
         Name = "Title", AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromOffset(SX, SY - 10), Size = UDim2.fromOffset(SD, 90),
-        BackgroundTransparency = 1, Font = Enum.Font.Anton, Text = TITLE_MAIN,
-        TextColor3 = gray(10), TextSize = 66, ZIndex = 3,
+        BackgroundTransparency = 1, Font = TITLE_FONT, Text = TITLE_MAIN,
+        TextColor3 = gray(10), TextSize = 82, ZIndex = 3,
     }, stage)
     make("TextLabel", {
         Name = "Tag", AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromOffset(SX + 2, SY + 58), Size = UDim2.fromOffset(SD, 50),
-        BackgroundTransparency = 1, Font = Enum.Font.Anton, Text = TITLE_TAG,
-        TextColor3 = gray(10), TextSize = 44, ZIndex = 3,
+        BackgroundTransparency = 1, Font = TITLE_FONT, Text = TITLE_TAG,
+        TextColor3 = gray(10), TextSize = 54, ZIndex = 3,
     }, stage)
 
     -- slope, boulder, man ---------------------------------------------------
@@ -357,7 +366,7 @@ local function createPreloader()
     make("UIGradient", { Color = ColorSequence.new(gray(70), gray(200)) }, fillBar)
     barLabel = make("TextLabel", {
         Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-        Font = Enum.Font.Michroma, Text = "LOADING... 0%",
+        Font = BAR_FONT, Text = "LOADING... 0%",
         TextColor3 = WHITE, TextSize = 15, ZIndex = 9,
     }, bar)
     outline(barLabel, BLACK, 1.2, 0.35)
@@ -383,7 +392,7 @@ local function createPreloader()
     }, root)
     make("TextLabel", {
         BackgroundTransparency = 1, Position = UDim2.fromOffset(78, 30),
-        Size = UDim2.fromOffset(200, 22), Font = Enum.Font.Anton,
+        Size = UDim2.fromOffset(200, 22), Font = TITLE_FONT,
         Text = TITLE_MAIN .. " " .. TITLE_TAG, TextColor3 = WHITE, TextSize = 20,
         TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 6,
     }, root)
