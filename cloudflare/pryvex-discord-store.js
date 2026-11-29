@@ -5,6 +5,7 @@
 
 const BRAND_ACCENT = 0xa8b5ff;
 const FOOTER_TEXT = "PRYVEX STORE • Secure Digital Service";
+const STORE_CHANNEL_ID = "1576559302464774315";
 const ADMINISTRATOR = 8n;
 
 const DEFAULT_TRUEMONEY_API =
@@ -937,6 +938,9 @@ export default {
 
       // /store — public storefront.
       if (interaction.type === 2 && interaction.data?.name === "store") {
+        if (String(interaction.channel_id ?? "") !== STORE_CHANNEL_ID) {
+          return ephemeral("คำสั่ง /store ใช้งานได้เฉพาะในห้องร้านค้าที่กำหนดเท่านั้น");
+        }
         return Response.json({ type: 4, data: buildStorePanel(env) });
       }
 
