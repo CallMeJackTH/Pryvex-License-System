@@ -28,6 +28,11 @@ const TRUEMONEY_USER_AGENT = "pryvex-discord-store/1.0";
 
 // ---------- Helpers ----------
 
+function userFacingError(error, fallback) {
+  const detail = String(error?.message ?? "").replace(/[\\r\\n]+/g, " ").trim().slice(0, 160);
+  return detail ? fallback + ": " + detail : fallback;
+}
+
 function logError(label, error) {
   console.error(label, {
     name: error?.name ?? "UnknownError",
@@ -235,9 +240,15 @@ async function processLicenseAction(interaction, env, action) {
     const keyResult = await callSupabaseFunction(env, "license-api", {
       action: "discord_get_script", license_id: licenseId, discord_id: userId
     });
+    if (!keyResult?.success || !keyResult.key) {
+      throw new Error(keyResult?.error || keyResult?.code || "License key is unavailable");
+    }
     const codeResult = await callSupabaseFunction(env, "script-gate", {
       action: "discord_issue_code", script_id: PROTECTED_LOADER_SCRIPT_ID, discord_id: userId
     });
+    if (!codeResult?.success || !codeResult.code) {
+      throw new Error(codeResult?.error || codeResult?.code || "Script access code could not be issued");
+    }
     const lua = [
       'getgenv().Key = "' + keyResult.key + '"',
       'getgenv().PryvexHandoffCode = "' + codeResult.code + '"',
@@ -1071,7 +1082,7 @@ export default {
           const action = id.endsWith("getscript") ? "getscript" : "resethwid";
           ctx.waitUntil(showLicenseSelection(interaction, env, action).catch(async error => {
             logError("License selection error:", error);
-            await editOriginalResponse(interaction, "ไม่สามารถโหลดรายการ License ได้ในขณะนี้");
+            await editOriginalResponse(interaction, userFacingError(error, "ไม่สามารถโหลดรายการ License ได้"));
           }));
           return Response.json({ type: 5, data: { flags: 64 } });
         }
@@ -1079,7 +1090,7 @@ export default {
           const action = id.endsWith("script_select") ? "getscript" : "resethwid";
           ctx.waitUntil(processLicenseAction(interaction, env, action).catch(async error => {
             logError("License action error:", error);
-            await editOriginalResponse(interaction, "❌ ดำเนินการไม่สำเร็จ กรุณาลองใหม่ภายหลัง");
+            await editOriginalResponse(interaction, userFacingError(error, "❌ ดำเนินการไม่สำเร็จ"));
           }));
           return Response.json({ type: 5, data: { flags: 64 } });
         }
@@ -1089,7 +1100,7 @@ export default {
       if (interaction.type === 5 && interaction.data?.custom_id === "pryvex_redeem_modal") {
         ctx.waitUntil(processLicenseAction(interaction, env, "redeem").catch(async error => {
           logError("License redeem error:", error);
-          await editOriginalResponse(interaction, "❌ Redeem ไม่สำเร็จ กรุณาตรวจสอบ Key แล้วลองใหม่");
+          await editOriginalResponse(interaction, userFacingError(error, "❌ Redeem ไม่สำเร็จ"));
         }));
         return Response.json({ type: 5, data: { flags: 64 } });
       }
