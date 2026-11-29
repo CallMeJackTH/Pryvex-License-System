@@ -215,12 +215,19 @@ async function processLicenseAction(interaction, env, action) {
         : "❌ ซื้อ License ไม่สำเร็จ");
       return;
     }
-    await editOriginalResponse(interaction, [
+    const purchaseReceipt = [
       "✅ **ซื้อ Pryvex License สำเร็จ**", "ระยะเวลา: **30 วัน**", "ราคา: **5.00 THB**",
       "ยอดคงเหลือ: **" + formatBaht(Math.round(Number(result.balance || 0) * 100)) + "**",
       "", "License Key:", "```" + result.key + "```",
       "คีย์ถูกผูกกับ Discord ของคุณแล้ว กลับไปใช้ปุ่ม Get Script ในแผง PRYVEX LICENSE"
-    ].join("\n"));
+    ].join("\n");
+    try {
+      await sendEphemeralFollowup(interaction, purchaseReceipt);
+      await deleteOriginalResponse(interaction);
+    } catch (responseError) {
+      logError("Purchase receipt or confirmation cleanup error:", responseError);
+      await editOriginalResponse(interaction, purchaseReceipt);
+    }
     return;
   }
   if (action === "getscript") {
@@ -488,6 +495,32 @@ function readModalValue(interaction, customId) {
 }
 
 // ---------- Discord Webhook ----------
+
+async function sendEphemeralFollowup(interaction, content) {
+  const response = await fetch(
+    `${DISCORD_API}/webhooks/${interaction.application_id}/${interaction.token}?wait=true`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...(typeof content === "string" ? { content } : content),
+        flags: 64,
+        allowed_mentions: { parse: [] }
+      })
+    }
+  );
+  if (!response.ok) throw new Error(`Discord follow-up error: ${response.status}`);
+}
+
+async function deleteOriginalResponse(interaction) {
+  const response = await fetch(
+    `${DISCORD_API}/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`,
+    { method: "DELETE" }
+  );
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`Discord original response deletion error: ${response.status}`);
+  }
+}
 
 async function editOriginalResponse(interaction, content) {
   const applicationId = interaction.application_id;
