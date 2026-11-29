@@ -111,25 +111,37 @@ function getModalValue(interaction, customId) {
   return "";
 }
 
+// Only usable licenses are shown in Discord. Revoked, deleted, disabled,
+ // expired, and otherwise inactive licenses are deliberately omitted.
+function getVisibleLicenses(licenses) {
+  const now = Date.now();
+  return (Array.isArray(licenses) ? licenses : []).filter(license => {
+    if (String(license.status || "").toLowerCase() !== "active") return false;
+    if (!license.expires_at) return true;
+    const expiry = new Date(license.expires_at).getTime();
+    return Number.isFinite(expiry) && expiry > now;
+  });
+}
+
 function licensePanelResponse(licenses) {
-  const active = licenses.filter(license => license.status === "active" &&
-    (!license.expires_at || new Date(license.expires_at).getTime() > Date.now()));
-  const description = licenses.length
-    ? licenses.slice(0, 10).map((license, index) => {
+  const visible = getVisibleLicenses(licenses);
+  const description = visible.length
+    ? visible.slice(0, 10).map((license, index) => {
         const expiry = license.expires_at
           ? new Date(license.expires_at).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok" })
           : "No expiry";
         return "**" + (index + 1) + ".** `" + (license.key_prefix || "PRYVEX-********") +
-          "` · **" + String(license.status).toUpperCase() + "** · " + expiry;
+          "` · **ACTIVE** · " + expiry;
       }).join("\n")
-    : "ยังไม่มี License ในบัญชีนี้ กด **Redeem Key** เพื่อผูกคีย์ของคุณ";
+    : "ไม่มี License ที่ยังใช้งานได้ในบัญชีนี้ กด **Redeem Key** เพื่อผูกคีย์ใหม่";
+
   return {
     type: 4,
     data: {
       flags: 64,
       embeds: [{
         title: "✦ PRYVEX LICENSE",
-        description: description + "\n\n**ทั้งหมด:** " + licenses.length + " · **ใช้งานได้:** " + active.length,
+        description: description + "\n\n**License ที่ใช้งานได้:** " + visible.length,
         color: BRAND_ACCENT,
         footer: { text: FOOTER_TEXT }
       }],
@@ -215,8 +227,7 @@ async function processLicenseAction(interaction, env, action) {
 async function showLicenseSelection(interaction, env, action) {
   const userId = getUserId(interaction);
   const result = await callSupabaseFunction(env, "license-api", { action: "discord_list_licenses", discord_id: userId });
-  const active = (result.licenses ?? []).filter(license => license.status === "active" &&
-    (!license.expires_at || new Date(license.expires_at).getTime() > Date.now()));
+  const active = getVisibleLicenses(result.licenses ?? []);
   if (!active.length) {
     await editOriginalResponse(interaction, "ไม่พบ License ที่ใช้งานได้ กรุณา Redeem หรือซื้อ License ผ่าน /store");
     return;
