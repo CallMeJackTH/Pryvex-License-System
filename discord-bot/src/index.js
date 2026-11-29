@@ -205,35 +205,27 @@ client.on(Events.InteractionCreate, async i => {
      return i.editReply("Invalid License Key format.");
     }
 
-    const { data: lic, error } = await db
-     .from("license_keys")
-     .select("id,status,expires_at,discord_id_label")
-     .eq("key_hash", keyHash(key))
-     .maybeSingle();
-
-    if (error) throw error;
-    if (!lic) return i.editReply("This License Key was not found.");
-    if (!usable(lic)) return i.editReply("This key is disabled, banned, or expired.");
-    if (lic.discord_id_label && lic.discord_id_label !== i.user.id) {
-     return i.editReply("This key is already linked to another Discord account.");
+    // Redeem through the server-side License API so expiry is activated exactly once.
+    const redeemResponse = await fetch(process.env.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/license-api", {
+     method: "POST",
+     headers: {
+      "Content-Type": "application/json",
+      "apikey": process.env.SUPABASE_SERVICE_ROLE_KEY,
+      "Authorization": "Bearer " + process.env.SUPABASE_SERVICE_ROLE_KEY
+     },
+     body: JSON.stringify({ action: "discord_redeem", key, discord_id: i.user.id })
+    });
+    const redeemResult = await redeemResponse.json().catch(() => ({}));
+    if (!redeemResponse.ok || redeemResult.success !== true) {
+     const messages = {
+      KEY_INVALID: "This License Key was not found.",
+      KEY_INACTIVE: "This key is disabled, banned, or expired.",
+      KEY_EXPIRED: "This License Key has expired.",
+      KEY_BOUND: "This key is already linked to another Discord account."
+     };
+     return i.editReply(messages[redeemResult.code] || redeemResult.error || "License redemption failed.");
     }
-
-    const { data: linked, error: linkError } = await db
-     .from("license_keys")
-     .update({
-      discord_id_label: i.user.id,
-      updated_at: new Date().toISOString()
-     })
-     .eq("id", lic.id)
-     .or("discord_id_label.is.null,discord_id_label.eq." + i.user.id)
-     .select("id")
-     .maybeSingle();
-
-    if (linkError) throw linkError;
-    if (!linked) return i.editReply("This key has already been linked to another account.");
-
-    await audit(lic.id, "discord_redeem", { discord_user_id: i.user.id });
-    return i.editReply("License redeemed successfully! Use /license to manage your key.");
+    return i.editReply("License redeemed successfully! Your license duration starts now. Use /license to manage your key.");
    }
 
    if (i.commandName === "license") {
