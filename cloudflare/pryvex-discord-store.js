@@ -126,6 +126,33 @@ function getVisibleLicenses(licenses) {
   });
 }
 
+function persistentLicensePanel() {
+  return {
+    embeds: [{
+      title: "✦ PRYVEX LICENSE",
+      description: [
+        "แผงจัดการ License ส่วนตัวของคุณ",
+        "",
+        "• **Redeem Key** — ผูก License Key เข้ากับ Discord",
+        "• **Get Script** — รับ Loader สำหรับ License ที่ใช้งานได้",
+        "• **Reset HWID** — รีเซ็ตอุปกรณ์ที่ผูกกับ License",
+        "",
+        "กดปุ่มที่ต้องการ ระบบจะแสดงขั้นตอนให้คุณแบบส่วนตัว"
+      ].join("\n"),
+      color: BRAND_ACCENT,
+      footer: { text: FOOTER_TEXT }
+    }],
+    components: [{
+      type: 1,
+      components: [
+        { type: 2, style: 1, label: "Redeem Key", custom_id: "pryvex_licence_redeem" },
+        { type: 2, style: 2, label: "Get Script", custom_id: "pryvex_licence_getscript" },
+        { type: 2, style: 2, label: "Reset HWID", custom_id: "pryvex_licence_resethwid" }
+      ]
+    }]
+  };
+}
+
 function licensePanelResponse(licenses) {
   const visible = getVisibleLicenses(licenses);
   const description = visible.length
@@ -953,7 +980,7 @@ export default {
         if (!isAdministrator(interaction)) {
           return ephemeral("เฉพาะผู้ดูแลเซิร์ฟเวอร์เท่านั้นที่ใช้ /setup ได้");
         }
-        return Response.json({ type: 4, data: licensePanelResponse([]) });
+        return Response.json({ type: 4, data: persistentLicensePanel() });
       }
 
       // Buttons and select menus.
