@@ -87,11 +87,13 @@ async function ensureSlashCommands(env) {
   if (!listResponse.ok) throw new Error("Discord command list failed: " + listResponse.status);
   const current = await listResponse.json();
   if (!Array.isArray(current)) throw new Error("Discord returned an invalid command list");
-  const commands = current.map(({ id, application_id, guild_id, version, ...command }) => command);
-  let changed = false;
+  const commands = current
+    .map(({ id, application_id, guild_id, version, ...command }) => command)
+    .filter(command => command.name !== "licence");
+  let changed = commands.length !== current.length;
   for (const command of [
     { name: "store", description: "Open Pryvex Store panel", type: 1 },
-    { name: "licence", description: "Open your Pryvex License panel", type: 1 }
+    { name: "setup", description: "Create the permanent Pryvex License panel", type: 1, default_member_permissions: "8" }
   ]) {
     if (!commands.some(existing => existing.name === command.name && existing.type === 1)) {
       commands.push(command);
@@ -139,7 +141,6 @@ function licensePanelResponse(licenses) {
   return {
     type: 4,
     data: {
-      flags: 64,
       embeds: [{
         title: "✦ PRYVEX LICENSE",
         description: description + "\n\n**License ที่ใช้งานได้:** " + visible.length,
@@ -932,7 +933,7 @@ export default {
       }
 
       // Add /licence while retaining all existing application commands.
-      if (interaction.type === 2 && ["store", "licence"].includes(interaction.data?.name)) {
+      if (interaction.type === 2 && ["store", "setup"].includes(interaction.data?.name)) {
         ctx.waitUntil(ensureSlashCommands(env).catch(error => logError("Slash command registration:", error)));
       }
 
@@ -944,18 +945,27 @@ export default {
         return Response.json({ type: 4, data: buildStorePanel(env) });
       }
 
-      // /licence — private license panel.
-      if (interaction.type === 2 && interaction.data?.name === "licence") {
-        try { return await handleLicensePanel(interaction, env); }
-        catch (error) {
-          logError("License panel error:", error);
-          return ephemeral("ไม่สามารถเปิด License Panel ได้ในขณะนี้");
+      // /setup — create the persistent public license panel in the configured channel.
+      if (interaction.type === 2 && interaction.data?.name === "setup") {
+        if (String(interaction.channel_id ?? "") !== STORE_CHANNEL_ID) {
+          return ephemeral("คำสั่ง /setup ใช้งานได้เฉพาะในห้องที่กำหนดเท่านั้น");
         }
+        if (!isAdministrator(interaction)) {
+          return ephemeral("เฉพาะผู้ดูแลเซิร์ฟเวอร์เท่านั้นที่ใช้ /setup ได้");
+        }
+        return Response.json({ type: 4, data: licensePanelResponse([]) });
       }
 
       // Buttons and select menus.
       if (interaction.type === 3) {
         const id = interaction.data?.custom_id;
+        if (
+          typeof id === "string" &&
+          id.startsWith("pryvex_licence_") &&
+          String(interaction.channel_id ?? "") !== STORE_CHANNEL_ID
+        ) {
+          return ephemeral("แผง License นี้ใช้งานได้เฉพาะในห้องที่กำหนดเท่านั้น");
+        }
         if (id === "pryvex_topup") return handleTopup();
         if (id === "pryvex_balance") return await handleBalance(interaction, env);
 
