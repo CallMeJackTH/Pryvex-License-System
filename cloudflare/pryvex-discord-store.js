@@ -198,7 +198,7 @@ async function processLicenseAction(interaction, env, action) {
     const key = getModalValue(interaction, "license_key").toUpperCase();
     const result = await callSupabaseFunction(env, "license-api", { action: "discord_redeem", key, discord_id: userId });
     await editOriginalResponse(interaction, result.success
-      ? "✅ Redeem สำเร็จแล้ว ใช้ /licence เพื่อจัดการ License"
+      ? "✅ Redeem สำเร็จแล้ว กลับไปใช้ปุ่ม Get Script ในแผง PRYVEX LICENSE ได้เลย"
       : "❌ Redeem ไม่สำเร็จ: " + (result.error || result.code || "Unknown error"));
     return;
   }
@@ -214,7 +214,7 @@ async function processLicenseAction(interaction, env, action) {
       "✅ **ซื้อ Pryvex License สำเร็จ**", "ระยะเวลา: **30 วัน**", "ราคา: **5.00 THB**",
       "ยอดคงเหลือ: **" + formatBaht(Math.round(Number(result.balance || 0) * 100)) + "**",
       "", "License Key:", "```" + result.key + "```",
-      "คีย์ถูกผูกกับ Discord ของคุณแล้ว ใช้ /licence เพื่อ Get Script"
+      "คีย์ถูกผูกกับ Discord ของคุณแล้ว กลับไปใช้ปุ่ม Get Script ในแผง PRYVEX LICENSE"
     ].join("\n"));
     return;
   }
@@ -959,7 +959,7 @@ export default {
         return Response.json({ type: 1 });
       }
 
-      // Add /licence while retaining all existing application commands.
+      // Refresh guild commands: remove the old /licence command and add /setup.
       if (interaction.type === 2 && ["store", "setup"].includes(interaction.data?.name)) {
         ctx.waitUntil(ensureSlashCommands(env).catch(error => logError("Slash command registration:", error)));
       }
