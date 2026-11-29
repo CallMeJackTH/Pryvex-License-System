@@ -297,12 +297,28 @@ client.on(Events.InteractionCreate, async i => {
     return i.editReply({ content: "Your personal Lua script is ready to download:", files: [{ attachment: Buffer.from(lua), name: "PryvexLoader.lua" }] });
    }
    if (action === "resethwid") {
-    const { error } = await db.from("license_keys").update({
+    const cooldownStart = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { data: recentResets, error: resetLookupError } = await db.from("license_events")
+     .select("created_at")
+     .eq("license_id", lic.id)
+     .eq("event_type", "discord_reset_hwid")
+     .gte("created_at", cooldownStart)
+     .order("created_at", { ascending: false })
+     .limit(1);
+    if (resetLookupError) throw resetLookupError;
+    if (recentResets?.length) {
+     const nextReset = new Date(recentResets[0].created_at).getTime() + 24 * 60 * 60 * 1000;
+     const hours = Math.ceil((nextReset - Date.now()) / (60 * 60 * 1000));
+     return i.editReply("You can reset this device again in approximately " + hours + " hour(s). Contact an administrator for an immediate reset.");
+    }
+    const { data: updated, error } = await db.from("license_keys").update({
      bound_device_hash: null, updated_at: new Date().toISOString()
-    }).eq("id", lic.id).eq("discord_id_label", i.user.id);
+    }).eq("id", lic.id).eq("discord_id_label", i.user.id)
+     .select("id").maybeSingle();
     if (error) throw error;
+    if (!updated) return i.editReply("This license is no longer linked to your Discord account.");
     await audit(lic.id, "discord_reset_hwid", { discord_user_id: i.user.id });
-    return i.editReply("HWID reset successfully! Your next script launch will bind the new device.");
+    return i.editReply("HWID reset successfully! You can reset again after 24 hours. Your next script launch will bind the new device.");
    }
   }
  } catch (error) {
