@@ -144,7 +144,7 @@ function persistentLicensePanel() {
         "กดปุ่มที่ต้องการ ระบบจะแสดงขั้นตอนให้คุณแบบส่วนตัว"
       ].join("\n"),
       color: BRAND_ACCENT,
-      image: { url: "https://i.ibb.co/RTC9Xhz9/pryvex-store-banner-16x9.gif" },
+      image: { url: "https://i.ibb.co/hFQ3R7HV/PRYVEX-LICENCE-16x9.gif" },
       footer: { text: FOOTER_TEXT }
     }],
     components: [{
@@ -329,7 +329,7 @@ function bannerUrl(env) {
   // Keep the previously supplied Pryvex Store GIF as the default artwork.
   // STORE_BANNER_GIF can still override it without requiring a code change.
   const configured = env.STORE_BANNER_GIF ||
-    "https://i.ibb.co/RTC9Xhz9/pryvex-store-banner-16x9.gif";
+    "https://i.ibb.co/hFQ3R7HV/PRYVEX-LICENCE-16x9.gif";
 
   try {
     const url = new URL(configured);
