@@ -144,14 +144,15 @@ function persistentLicensePanel() {
         "กดปุ่มที่ต้องการ ระบบจะแสดงขั้นตอนให้คุณแบบส่วนตัว"
       ].join("\n"),
       color: BRAND_ACCENT,
+      image: { url: "https://i.ibb.co/RTC9Xhz9/pryvex-store-banner-16x9.gif" },
       footer: { text: FOOTER_TEXT }
     }],
     components: [{
       type: 1,
       components: [
         { type: 2, style: 1, label: "Redeem Key", custom_id: "pryvex_licence_redeem" },
-        { type: 2, style: 2, label: "Get Script", custom_id: "pryvex_licence_getscript" },
-        { type: 2, style: 2, label: "Reset HWID", custom_id: "pryvex_licence_resethwid" }
+        { type: 2, style: 3, label: "Get Script", custom_id: "pryvex_licence_getscript" },
+        { type: 2, style: 4, label: "Reset HWID", custom_id: "pryvex_licence_resethwid" }
       ]
     }]
   };
