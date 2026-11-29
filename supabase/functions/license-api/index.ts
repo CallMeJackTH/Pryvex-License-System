@@ -307,7 +307,48 @@ Deno.serve(async (req) => {
       if (!(await discordBotAuthorized(req))) {
         return json({ success: false, code: "BOT_UNAUTHORIZED" }, 401, origin);
       }
-      const licenseId = String(body.license_id ?? "");
+      if (action === "delete_many") {
+      const deleteAll = body.all === true;
+      const requestedIds = Array.isArray(body.ids) ? [...new Set(body.ids.map((id: unknown) => String(id)))] : [];
+      if (!deleteAll && (!requestedIds.length || requestedIds.length > 500 ||
+        requestedIds.some((id: string) => !/^[0-9a-f-]{36}$/i.test(id)))) {
+        return json({ error: "Select between 1 and 500 valid license keys, or confirm delete all" }, 400, origin);
+      }
+
+      let deletedCount = 0;
+      if (deleteAll) {
+        // Keep selecting the first page because each successful batch is removed.
+        while (true) {
+          const { data: batch, error: listError } = await db.from("license_keys")
+            .select("id,key_hash,key_prefix").order("created_at", { ascending: true }).limit(500);
+          if (listError) throw listError;
+          if (!batch?.length) break;
+          const { error: revokeError } = await db.from("license_key_revocations")
+            .upsert(batch.map((row: any) => ({ key_hash: row.key_hash, key_prefix: row.key_prefix })), { onConflict: "key_hash" });
+          if (revokeError) throw revokeError;
+          const { error: deleteError } = await db.from("license_keys")
+            .delete().in("id", batch.map((row: any) => row.id));
+          if (deleteError) throw deleteError;
+          deletedCount += batch.length;
+        }
+      } else {
+        const { data: batch, error: listError } = await db.from("license_keys")
+          .select("id,key_hash,key_prefix").in("id", requestedIds);
+        if (listError) throw listError;
+        if (batch?.length) {
+          const { error: revokeError } = await db.from("license_key_revocations")
+            .upsert(batch.map((row: any) => ({ key_hash: row.key_hash, key_prefix: row.key_prefix })), { onConflict: "key_hash" });
+          if (revokeError) throw revokeError;
+          const { error: deleteError } = await db.from("license_keys")
+            .delete().in("id", batch.map((row: any) => row.id));
+          if (deleteError) throw deleteError;
+          deletedCount = batch.length;
+        }
+      }
+      return json({ success: true, deleted_count: deletedCount }, 200, origin);
+    }
+
+    const licenseId = String(body.license_id ?? "");
       const discordId = String(body.discord_id ?? "");
       if (!/^[0-9a-f-]{36}$/i.test(licenseId) || !/^\d{17,20}$/.test(discordId)) {
         return json({ success: false, code: "REQUEST_INVALID" }, 400, origin);
