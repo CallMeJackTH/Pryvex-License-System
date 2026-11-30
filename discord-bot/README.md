@@ -5,9 +5,9 @@ Discord.js bot for the existing Pryvex License System.
 ## Features
 - /redeem key: links a license to the invoking Discord account.
 - /license: shows status and private Get Script / Reset HWID buttons.
-- Get Script returns a private Lua file with the license key decrypted server-side.
+- Get Script returns the exact copyable Lua loader in a private English-only Discord code block; the license key is decrypted server-side.
 - Reset HWID clears only the license bound to the invoking Discord account.
-- License command responses are ephemeral and written in English.
+- Redeem, Get Script, and Reset HWID responses are ephemeral and English-only.
 - Posts one bilingual Thai/English usage guide in the configured channel.
 - Deletes ordinary human chat messages in that channel after 10 seconds by default.
 - Bot messages, webhook messages, and interaction-generated messages are excluded from auto-delete.
@@ -42,7 +42,7 @@ Use the exact existing Supabase values:
 - KEY_HASH_SECRET
 - LICENSE_ENCRYPTION_SECRET
 
-These must match the secrets already configured in Supabase. Never commit .env or expose the service role key.
+These must match the secrets already configured in Supabase. Never commit .env or expose the service role key. The loader handoff code, script ID, and loader URL are fixed in `src/loader-script.js` to keep every generated script consistent.
 
 ## Existing integration and caveats
 - Uses existing license_keys columns key_hash, key_encrypted, discord_id_label, bound_device_hash, status, expires_at.
