@@ -39,6 +39,10 @@ if (!/^[a-f0-9]{64}$/i.test(HANDOFF_CODE)) {
  throw new Error("Handoff code must be 64 hex characters");
 }
 
+const ADMIN_DISCORD_IDS = new Set(
+ (process.env.ADMIN_DISCORD_IDS || "").split(",").map(id => id.trim()).filter(Boolean)
+);
+
 const LOADER_URL = process.env.PROTECTED_LOADER_URL ||
  "https://raw.githubusercontent.com/CallMeJackTH/Pryvex-License-System/main/lua/ProtectedLoader.lua";
 
@@ -305,11 +309,23 @@ client.on(Events.InteractionCreate, async i => {
     return i.editReply({ content: "Your personal Lua script is ready to download:", files: [{ attachment: Buffer.from(lua), name: "PryvexLoader.lua" }] });
    }
    if (action === "resethwid") {
-    const { error } = await db.from("license_keys").update({
-     bound_device_hash: null, updated_at: new Date().toISOString()
-    }).eq("id", lic.id).eq("discord_id_label", i.user.id);
+    // Use the database's atomic reset function so the 24-hour cooldown
+    // and owner check cannot be bypassed by the Discord bot.
+    const { data: result, error } = await db.rpc("discord_reset_hwid", {
+     p_license_id: lic.id,
+     p_discord_id: i.user.id,
+     p_is_admin: ADMIN_DISCORD_IDS.has(i.user.id)
+    });
     if (error) throw error;
-    await audit(lic.id, "discord_reset_hwid", { discord_user_id: i.user.id });
+
+    if (!result?.success) {
+     if (result?.code === "COOLDOWN" && result.next_reset_at) {
+      const nextReset = Math.floor(new Date(result.next_reset_at).getTime() / 1000);
+      return i.editReply("HWID reset is on cooldown. You can reset it again <t:" + nextReset + ":F>.");
+     }
+     return i.editReply("HWID reset failed. Please contact support.");
+    }
+
     return i.editReply("HWID reset successfully! Your next script launch will bind the new device.");
    }
   }
