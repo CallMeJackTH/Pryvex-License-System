@@ -12,6 +12,7 @@ import {
  MessageFlags
 } from "discord.js";
 import { createClient } from "@supabase/supabase-js";
+import { createLoaderScript } from "./loader-script.js";
 
 const required = [
  "DISCORD_TOKEN",
@@ -20,8 +21,7 @@ const required = [
  "SUPABASE_URL",
  "SUPABASE_SERVICE_ROLE_KEY",
  "KEY_HASH_SECRET",
- "LICENSE_ENCRYPTION_SECRET",
- "PRYVEX_HANDOFF_CODE"
+ "LICENSE_ENCRYPTION_SECRET"
 ];
 
 for (const name of required) {
@@ -33,17 +33,6 @@ const db = createClient(
  process.env.SUPABASE_SERVICE_ROLE_KEY,
  { auth: { persistSession: false, autoRefreshToken: false } }
 );
-
-const HANDOFF_CODE = process.env.PRYVEX_HANDOFF_CODE.trim();
-if (!/^[a-f0-9]{64}$/i.test(HANDOFF_CODE)) {
- throw new Error("Handoff code must be 64 hex characters");
-}
-
-const SCRIPT_CODE = process.env.PRYVEX_SCRIPT_CODE || "/d/7bbf2aab7430";
-if (!SCRIPT_CODE.startsWith("/d/") || !/^[A-Za-z0-9_-]{1,64}$/.test(SCRIPT_CODE.slice(3))) {
- throw new Error("PRYVEX_SCRIPT_CODE must use the /d/FILE_ID format");
-}
-const ROOT_LOADER_URL = "https://pryvex-loader.vercel.app";
 
 const AUTO_CLEAN_CHANNEL_ID =
  process.env.AUTO_CLEAN_CHANNEL_ID || "1478701584279011350";
@@ -210,7 +199,7 @@ client.on(Events.InteractionCreate, async i => {
 
     const { data: lic, error } = await db
      .from("license_keys")
-     .select("id,status,expires_at,discord_id_label")
+     .select("id,status,expires_at,duration_hours,discord_id_label")
      .eq("key_hash", keyHash(key))
      .maybeSingle();
 
@@ -221,11 +210,20 @@ client.on(Events.InteractionCreate, async i => {
      return i.editReply("This key is already linked to another Discord account.");
     }
 
+    const redeemedAt = new Date();
+    const durationHours = Number(lic.duration_hours);
+    const expiresAt = lic.expires_at || (
+     Number.isFinite(durationHours) && durationHours > 0
+      ? new Date(redeemedAt.getTime() + durationHours * 60 * 60 * 1000).toISOString()
+      : null
+    );
+
     const { data: linked, error: linkError } = await db
      .from("license_keys")
      .update({
       discord_id_label: i.user.id,
-      updated_at: new Date().toISOString()
+      expires_at: expiresAt,
+      updated_at: redeemedAt.toISOString()
      })
      .eq("id", lic.id)
      .or("discord_id_label.is.null,discord_id_label.eq." + i.user.id)
@@ -298,15 +296,16 @@ client.on(Events.InteractionCreate, async i => {
    const lic = (await owned(i.user.id)).find(item => item.id === i.values[0]);
    if (!lic || !usable(lic)) return i.editReply("This license is unavailable, expired, disabled, or not owned by your account.");
    if (action === "getscript") {
+    if (!lic.key_encrypted) {
+     return i.editReply("This license key cannot be retrieved because it was created before secure key storage was enabled. Please contact support.");
+    }
+
     const fullKey = decryptKey(lic.key_encrypted);
-    const lua = [
-     'getgenv().Key = "' + fullKey + '" -- Your license key',
-     'getgenv().PryvexHandoffCode = "' + HANDOFF_CODE + '"',
-     'getgenv().Code = "' + SCRIPT_CODE + '"', "",
-     'loadstring(game:HttpGet("' + ROOT_LOADER_URL + '"))()'
-    ].join("\n");
+    const lua = createLoaderScript(fullKey);
     await audit(lic.id, "discord_get_script", { discord_user_id: i.user.id });
-    return i.editReply({ content: "Your personal Lua script is ready to download:", files: [{ attachment: Buffer.from(lua), name: "PryvexLoader.lua" }] });
+    return i.editReply({
+     content: "**Your personal loader is ready.** Copy and run this Lua code in your executor:\n```lua\n" + lua + "\n```"
+    });
    }
    if (action === "resethwid") {
     // Use the database's atomic reset function so the 24-hour cooldown
