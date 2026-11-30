@@ -13,6 +13,7 @@ import {
 } from "discord.js";
 import { createClient } from "@supabase/supabase-js";
 import { createLoaderScript } from "./loader-script.js";
+import { calculateRedeemedExpiry } from "./license-utils.js";
 
 const required = [
  "DISCORD_TOKEN",
@@ -211,12 +212,7 @@ client.on(Events.InteractionCreate, async i => {
     }
 
     const redeemedAt = new Date();
-    const durationHours = Number(lic.duration_hours);
-    const expiresAt = lic.expires_at || (
-     Number.isFinite(durationHours) && durationHours > 0
-      ? new Date(redeemedAt.getTime() + durationHours * 60 * 60 * 1000).toISOString()
-      : null
-    );
+    const expiresAt = calculateRedeemedExpiry(lic.expires_at, lic.duration_hours, redeemedAt);
 
     const { data: linked, error: linkError } = await db
      .from("license_keys")
