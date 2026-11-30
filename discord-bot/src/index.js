@@ -39,10 +39,6 @@ if (!/^[a-f0-9]{64}$/i.test(HANDOFF_CODE)) {
  throw new Error("Handoff code must be 64 hex characters");
 }
 
-const ADMIN_DISCORD_IDS = new Set(
- (process.env.ADMIN_DISCORD_IDS || "").split(",").map(id => id.trim()).filter(Boolean)
-);
-
 const SCRIPT_CODE = process.env.PRYVEX_SCRIPT_CODE || "/d/7bbf2aab7430";
 if (!SCRIPT_CODE.startsWith("/d/") || !/^[A-Za-z0-9_-]{1,64}$/.test(SCRIPT_CODE.slice(3))) {
  throw new Error("PRYVEX_SCRIPT_CODE must use the /d/FILE_ID format");
@@ -318,7 +314,7 @@ client.on(Events.InteractionCreate, async i => {
     const { data: result, error } = await db.rpc("discord_reset_hwid", {
      p_license_id: lic.id,
      p_discord_id: i.user.id,
-     p_is_admin: ADMIN_DISCORD_IDS.has(i.user.id)
+     p_is_admin: false
     });
     if (error) throw error;
 
