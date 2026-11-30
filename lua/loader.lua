@@ -262,55 +262,6 @@ do
             }, nil)
 
             ------------------------------------------------------------------
-            -- Backdrop: near-black screen, soft vignette, large faded logo
-            ------------------------------------------------------------------
-            local backdrop = new("CanvasGroup", {
-                Name = "Backdrop",
-                Size = UDim2.fromScale(1, 1),
-                BackgroundColor3 = Color3.fromRGB(11, 11, 11),
-                BorderSizePixel = 0,
-                GroupTransparency = 1,
-                ZIndex = 1
-            }, gui)
-
-            local bigLogo = new("ImageLabel", {
-                Name = "BigLogo",
-                BackgroundTransparency = 1,
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.fromScale(0.667, 0.48),
-                Size = UDim2.fromScale(0, 0.74),
-                Image = ICON,
-                ImageColor3 = WHITE,
-                ImageTransparency = 0.87,
-                ScaleType = Enum.ScaleType.Fit,
-                ZIndex = 2
-            }, backdrop)
-            new("UIAspectRatioConstraint", {
-                AspectRatio = 1.39,
-                DominantAxis = Enum.DominantAxis.Height
-            }, bigLogo)
-
-            local function vignette(rotation, edge)
-                local item = new("Frame", {
-                    Name = "Vignette",
-                    Size = UDim2.fromScale(1, 1),
-                    BackgroundColor3 = Color3.new(0, 0, 0),
-                    BorderSizePixel = 0,
-                    ZIndex = 3
-                }, backdrop)
-                new("UIGradient", {
-                    Rotation = rotation,
-                    Transparency = NumberSequence.new({
-                        NumberSequenceKeypoint.new(0, edge),
-                        NumberSequenceKeypoint.new(0.5, 1),
-                        NumberSequenceKeypoint.new(1, edge)
-                    })
-                }, item)
-            end
-            vignette(0, 0.45)
-            vignette(90, 0.5)
-
-            ------------------------------------------------------------------
             -- Window
             ------------------------------------------------------------------
             local panel = new("Frame", {
@@ -607,10 +558,6 @@ do
                 subTitle.Position = UDim2.fromOffset(95, 58)
                 brandLine.Size = UDim2.fromOffset(0, 1)
 
-                tween(backdrop, 0.3, { GroupTransparency = 0 }, Enum.EasingStyle.Sine)
-                tween(bigLogo, 1.0, { ImageTransparency = 0.975 }, Enum.EasingStyle.Sine)
-                task.wait(0.3)
-
                 panel.Position = UDim2.new(0.5, 0, 0.5, 14)
                 tween(panel, 0.4, { BackgroundTransparency = 0, Position = UDim2.fromScale(0.5, 0.5) })
                 tween(panelStroke, 0.4, { Transparency = 0.3 })
@@ -736,10 +683,7 @@ do
                 for _, item in ipairs({ header, cards, prog, stepsGroup }) do
                     tween(item, 0.25, { GroupTransparency = 1 })
                 end
-                tween(bigLogo, 0.3, { ImageTransparency = 0.9 }, Enum.EasingStyle.Sine)
                 task.wait(0.35)
-                tween(backdrop, 0.2, { GroupTransparency = 1 }, Enum.EasingStyle.Sine)
-                task.wait(0.22)
                 connection:Disconnect()
                 gui:Destroy()
             end
