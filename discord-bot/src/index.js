@@ -43,8 +43,11 @@ const ADMIN_DISCORD_IDS = new Set(
  (process.env.ADMIN_DISCORD_IDS || "").split(",").map(id => id.trim()).filter(Boolean)
 );
 
-const LOADER_URL = process.env.PROTECTED_LOADER_URL ||
- "https://raw.githubusercontent.com/CallMeJackTH/Pryvex-License-System/main/lua/ProtectedLoader.lua";
+const SCRIPT_CODE = process.env.PRYVEX_SCRIPT_CODE || "/d/7bbf2aab7430";
+if (!SCRIPT_CODE.startsWith("/d/") || !/^[A-Za-z0-9_-]{1,64}$/.test(SCRIPT_CODE.slice(3))) {
+ throw new Error("PRYVEX_SCRIPT_CODE must use the /d/FILE_ID format");
+}
+const ROOT_LOADER_URL = "https://pryvex-loader.vercel.app";
 
 const AUTO_CLEAN_CHANNEL_ID =
  process.env.AUTO_CLEAN_CHANNEL_ID || "1478701584279011350";
@@ -302,8 +305,9 @@ client.on(Events.InteractionCreate, async i => {
     const fullKey = decryptKey(lic.key_encrypted);
     const lua = [
      'getgenv().Key = "' + fullKey + '" -- Your license key',
-     'getgenv().PryvexHandoffCode = "' + HANDOFF_CODE + '"', "",
-     "loadstring(game:HttpGet(", '    "' + LOADER_URL + '"', "))()"
+     'getgenv().PryvexHandoffCode = "' + HANDOFF_CODE + '"',
+     'getgenv().Code = "' + SCRIPT_CODE + '"', "",
+     'loadstring(game:HttpGet("' + ROOT_LOADER_URL + '"))()'
     ].join("\n");
     await audit(lic.id, "discord_get_script", { discord_user_id: i.user.id });
     return i.editReply({ content: "Your personal Lua script is ready to download:", files: [{ attachment: Buffer.from(lua), name: "PryvexLoader.lua" }] });
