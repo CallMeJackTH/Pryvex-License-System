@@ -20,6 +20,9 @@ const commands = [
   .setName("license")
   .setDescription("View your licenses"),
  new SlashCommandBuilder()
+  .setName("setup")
+  .setDescription("Post the Pryvex License panel in this channel"),
+ new SlashCommandBuilder()
   .setName("help")
   .setDescription("Pryvex bot usage guide")
 ].map(command => command.toJSON());
