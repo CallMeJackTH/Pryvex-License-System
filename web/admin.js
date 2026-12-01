@@ -539,6 +539,36 @@
     finally { btn.disabled = false; }
   });
 
+  $("add-credit-btn")?.addEventListener("click", async () => {
+    const btn = $("add-credit-btn");
+    const result = $("credit-result");
+    const discordId = $("credit-discord-id").value.trim();
+    const amount = Number($("credit-amount").value);
+    result.textContent = "";
+    if (!/^\\d{17,20}$/.test(discordId)) {
+      result.textContent = "Enter a valid 17 to 20 digit Discord User ID.";
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000 || Math.round(amount * 100) !== amount * 100) {
+      result.textContent = "Enter an amount from 0.01 to 100000.00 THB with up to 2 decimal places.";
+      return;
+    }
+    if (!confirm("Add " + amount.toFixed(2) + " THB to Discord user " + discordId + "?")) return;
+    btn.disabled = true;
+    try {
+      const data = await api("admin_wallet_credit", { discord_id: discordId, amount });
+      const balance = Number(data.balance);
+      result.textContent = "Credit added successfully. New wallet balance: " + balance.toFixed(2) + " THB.";
+      $("credit-amount").value = "";
+      message("Wallet credit added successfully.");
+    } catch (error) {
+      result.textContent = error.message;
+      message(error.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   $("refresh-btn").addEventListener("click", async () => {
     const btn = $("refresh-btn");
     btn.disabled = true;
