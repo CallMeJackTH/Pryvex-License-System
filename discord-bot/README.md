@@ -3,6 +3,7 @@
 Discord.js bot for the existing Pryvex License System.
 
 ## Features
+- /setup: posts one persistent Pryvex License panel with the Pryvex License GIF and Redeem / Get Script / Reset HWID buttons; requires Manage Server permission. Re-running it in the same channel will not create a duplicate.
 - /redeem key: links a license to the invoking Discord account.
 - /license: shows status and private Get Script / Reset HWID buttons.
 - Get Script returns the exact copyable Lua loader in a private English-only Discord code block; the license key is decrypted server-side.
@@ -17,8 +18,8 @@ Discord.js bot for the existing Pryvex License System.
 2. Copy this folder to your VPS.
 3. Copy .env.example to .env and fill every required secret.
 4. Run npm install.
-5. Run npm run deploy:commands.
-6. Run npm start. Use systemd or PM2 to keep it online.
+5. Run npm run deploy:commands to register /setup.
+6. Run npm start, then run /setup in the Discord channel where the panel should appear. Use systemd or PM2 to keep it online. Use systemd or PM2 to keep it online.
 
 ## Discord permissions and intents
 Grant the bot these channel permissions in the auto-clean channel:
