@@ -405,7 +405,7 @@ Deno.serve(async (req) => {
       const discordId = String(body.discord_id ?? "").trim();
       const amount = Number(body.amount ?? 0);
       const cents = Math.round(amount * 100);
-      if (!/^\\d{17,20}$/.test(discordId)) {
+      if (!/^\d{17,20}$/.test(discordId)) {
         return json({ error: "Enter a valid 17 to 20 digit Discord user ID" }, 400, origin);
       }
       if (!Number.isFinite(amount) || amount <= 0 || amount > 100000 || Math.abs(cents - amount * 100) > 1e-7) {
