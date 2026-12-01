@@ -22,6 +22,7 @@
       <nav class="side-nav">
         <a class="nav-item active" href="#dashboard"><span>◫</span>Dashboard</a>
         <a class="nav-item" href="#users-panel"><span>♙</span>Users</a>
+        <a class="nav-item" href="#credit-panel"><span>＋</span>Add Credit</a>
         <a class="nav-item" href="#licenses"><span>▤</span>Licenses</a>
         <a class="nav-item" href="#sessions-panel"><span>⌁</span>Live sessions</a>
         <a class="nav-item" href="#generate-panel"><span>＋</span>Generate keys</a>
@@ -91,6 +92,20 @@
         </div>
         <p class="muted sessions-note">Discord accounts and every license linked to each account. Discord names are not stored yet, so the Discord ID is shown as the reliable identifier.</p>
         <div id="discord-users-list" class="discord-users-list"><p class="muted">Loading Discord users…</p></div>
+      </section>
+
+      <section id="credit-panel" class="panel sessions-panel">
+        <div class="section-title license-heading">
+          <div><p class="eyebrow">WALLET MANAGEMENT</p><h2>Add Credit</h2></div>
+          <span class="section-number">ADMIN</span>
+        </div>
+        <p class="muted sessions-note">Add funds directly to a member's Pryvex Store wallet. Every adjustment is recorded in the wallet transaction history.</p>
+        <div class="generate-grid">
+          <label>Discord User ID <input id="credit-discord-id" type="text" inputmode="numeric" maxlength="20" placeholder="17–20 digit Discord ID" autocomplete="off"></label>
+          <label>Amount (THB) <input id="credit-amount" type="number" min="0.01" max="100000" step="0.01" placeholder="e.g. 50.00"></label>
+          <button id="add-credit-btn" class="primary-btn generate-btn" type="button">Add Credit <span>＋</span></button>
+        </div>
+        <p id="credit-result" class="inline-message" aria-live="polite"></p>
       </section>
 
       <section class="panel licenses-panel">
