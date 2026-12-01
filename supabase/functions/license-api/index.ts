@@ -134,7 +134,9 @@ Deno.serve(async (req) => {
     if (action === "verify") {
       const licenseKey = String(body.key ?? "").trim().toUpperCase();
       const deviceId = String(body.device_id ?? "").trim();
-      const discordLabel = String(body.discord_id ?? "").trim().slice(0, 32) || null;
+      // Discord ownership is established only by the authenticated bot Redeem flow.
+      // Never trust Discord IDs supplied by the Lua client.
+      const discordLabel = null;
 
       if (!/^PRYVEX-[A-Z0-9-]{12,64}$/.test(licenseKey)) {
         return json({ valid: false, code: "KEY_INVALID", error: "Invalid license key" }, 400, origin);
