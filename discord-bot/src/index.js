@@ -21,7 +21,6 @@ const required = [
  "SUPABASE_SERVICE_ROLE_KEY",
  "KEY_HASH_SECRET",
  "LICENSE_ENCRYPTION_SECRET",
- "PRYVEX_HANDOFF_CODE"
 ];
 
 for (const name of required) {
@@ -34,13 +33,12 @@ const db = createClient(
  { auth: { persistSession: false, autoRefreshToken: false } }
 );
 
-const HANDOFF_CODE = process.env.PRYVEX_HANDOFF_CODE.trim();
+const HANDOFF_CODE = "d0a8d0d1430939343b423acd39064ce54cd63f5bfe6be7c9ef67876c382d9139";
 if (!/^[a-f0-9]{64}$/i.test(HANDOFF_CODE)) {
  throw new Error("Handoff code must be 64 hex characters");
 }
 
-const LOADER_URL = process.env.PROTECTED_LOADER_URL ||
- "https://pryvex-loader.vercel.app/bootstrap";
+const LOADER_URL = "https://pryvex-loader.vercel.app/bootstrap";
 const SCRIPT_CODE = "/d/97bf1e18c761";
 
 const AUTO_CLEAN_CHANNEL_ID =
