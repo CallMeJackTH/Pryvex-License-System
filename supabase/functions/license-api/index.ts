@@ -412,7 +412,8 @@ Deno.serve(async (req) => {
         return json({ error: "Amount must be between 0.01 and 100000.00 THB with up to 2 decimal places" }, 400, origin);
       }
       const identity = (adminUser.identities ?? []).find((item: any) => item.provider === "discord") as any;
-      const actorDiscordId = String(identity?.identity_data?.sub ?? identity?.identity_data?.provider_id ?? "");
+      const actorDiscordId = String(identity?.identity_data?.sub ?? identity?.identity_data?.provider_id ?? identity?.identity_id ?? "");
+      if (!/^\d{17,20}$/.test(actorDiscordId)) return json({ error: "Admin identity could not be verified" }, 403, origin);
       const reference = "ADMIN-CREDIT-" + crypto.randomUUID();
       const { data, error } = await db.rpc("admin_adjust_store_wallet", {
         p_discord_id: discordId,
