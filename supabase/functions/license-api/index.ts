@@ -397,7 +397,31 @@ Deno.serve(async (req) => {
     }
 
     // All actions below require an authenticated Discord admin.
-    await requireAdmin(req);
+    const adminUser = await requireAdmin(req);
+
+    if (action === "admin_wallet_credit") {
+      const discordId = String(body.discord_id ?? "").trim();
+      const amount = Number(body.amount ?? 0);
+      const cents = Math.round(amount * 100);
+      if (!/^\\d{17,20}$/.test(discordId)) {
+        return json({ error: "Enter a valid 17 to 20 digit Discord user ID" }, 400, origin);
+      }
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 100000 || Math.abs(cents - amount * 100) > 1e-7) {
+        return json({ error: "Amount must be between 0.01 and 100000.00 THB with up to 2 decimal places" }, 400, origin);
+      }
+      const identity = (adminUser.identities ?? []).find((item: any) => item.provider === "discord") as any;
+      const actorDiscordId = String(identity?.identity_data?.sub ?? identity?.identity_data?.provider_id ?? "");
+      const reference = "ADMIN-CREDIT-" + crypto.randomUUID();
+      const { data, error } = await db.rpc("admin_adjust_store_wallet", {
+        p_discord_id: discordId,
+        p_amount: cents / 100,
+        p_reference: reference,
+        p_description: "Manual wallet credit from Pryvex Admin Panel",
+        p_metadata: { source: "admin_panel", actor_discord_id: actorDiscordId, reference }
+      });
+      if (error) throw error;
+      return json({ ...data, reference }, 200, origin);
+    }
 
     if (action === "list_users") {
       const { data: rows, error } = await db.from("license_keys")
