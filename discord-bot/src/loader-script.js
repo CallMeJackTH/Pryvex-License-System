@@ -1,6 +1,6 @@
 export const HANDOFF_CODE = "d0a8d0d1430939343b423acd39064ce54cd63f5bfe6be7c9ef67876c382d9139";
-export const SCRIPT_CODE = "/d/7bbf2aab7430";
-export const ROOT_LOADER_URL = "https://pryvex-loader.vercel.app";
+export const SCRIPT_CODE = "/d/97bf1e18c761";
+export const ROOT_LOADER_URL = "https://pryvex-loader.vercel.app/bootstrap";
 
 const LICENSE_KEY_PATTERN = /^PRYVEX-[A-Z0-9-]{12,64}$/;
 
