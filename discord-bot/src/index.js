@@ -9,7 +9,8 @@ import {
  EmbedBuilder,
  Events,
  GatewayIntentBits,
- MessageFlags
+ MessageFlags,
+ PermissionFlagsBits
 } from "discord.js";
 import { createClient } from "@supabase/supabase-js";
 import { createLoaderScript } from "./loader-script.js";
@@ -42,6 +43,8 @@ const AUTO_DELETE_DELAY_MS = Math.max(
  Number.parseInt(process.env.AUTO_DELETE_DELAY_MS || "10000", 10) || 10000
 );
 const GUIDE_MARKER = "PRYVEX_USAGE_GUIDE_V1";
+const LICENSE_PANEL_MARKER = "PRYVEX_LICENSE_PANEL_V1";
+const LICENSE_GIF_URL = "https://i.ibb.co/hFQ3R7HV/PRYVEX-LICENCE-16x9.gif";
 
 const keyHash = key =>
  crypto.createHmac("sha256", process.env.KEY_HASH_SECRET)
@@ -93,6 +96,32 @@ async function audit(id, event_type, detail) {
   .insert({ license_id: id, event_type, detail });
 
  if (error) console.error("Audit error:", error.message);
+}
+
+function createLicensePanel() {
+ return {
+  embeds: [
+   new EmbedBuilder()
+    .setColor(0x6b2fa0)
+    .setTitle("PRYVEX LICENSE")
+    .setDescription(
+     "Welcome to **Pryvex License System**.\\n" +
+     "Use the buttons below to redeem or manage your license.\\n\\n" +
+     "• **Redeem** — Link your license key to Discord.\\n" +
+     "• **Get Script** — Receive your personal loader.\\n" +
+     "• **Reset HWID** — Reset your bound device (24-hour cooldown)."
+    )
+    .setImage(LICENSE_GIF_URL)
+    .setFooter({ text: LICENSE_PANEL_MARKER })
+  ],
+  components: [
+   new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId("pryvex:panel:redeem").setLabel("Redeem").setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId("pryvex:getscript").setLabel("Get Script").setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId("pryvex:resethwid").setLabel("Reset HWID").setStyle(ButtonStyle.Secondary)
+   )
+  ]
+ };
 }
 
 function createUsageGuide() {
@@ -178,6 +207,28 @@ client.on(Events.InteractionCreate, async i => {
      content: "This command is only available in the configured server.",
      flags: MessageFlags.Ephemeral
     });
+   }
+
+   if (i.commandName === "setup") {
+    if (!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+     return i.reply({ content: "You need the Manage Server permission to run this command.", flags: MessageFlags.Ephemeral });
+    }
+    if (!i.channel?.isTextBased() || !i.channel.messages) {
+     return i.reply({ content: "This command must be used in a text channel.", flags: MessageFlags.Ephemeral });
+    }
+
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    const recent = await i.channel.messages.fetch({ limit: 100 });
+    const existing = recent.find(message =>
+     message.author.id === client.user.id &&
+     message.embeds.some(embed => embed.footer?.text === LICENSE_PANEL_MARKER)
+    );
+    if (existing) {
+     return i.editReply("The Pryvex License panel is already set up in this channel.");
+    }
+
+    await i.channel.send(createLicensePanel());
+    return i.editReply("Pryvex License panel created successfully.");
    }
 
    if (i.commandName === "help") {
@@ -268,7 +319,7 @@ client.on(Events.InteractionCreate, async i => {
   }
 
   if (i.isButton() && i.customId.startsWith("pryvex:")) {
-   const action = i.customId === "pryvex:getscript" ? "getscript" :
+   if (i.customId === "pryvex:panel:redeem") {\n    return i.reply({ content: "To redeem your license, use `/redeem` and enter your license key.", flags: MessageFlags.Ephemeral });\n   }\n   const action = i.customId === "pryvex:getscript" ? "getscript" :
     i.customId === "pryvex:resethwid" ? "resethwid" : null;
    if (!action) return;
    const available = (await owned(i.user.id)).filter(usable);
