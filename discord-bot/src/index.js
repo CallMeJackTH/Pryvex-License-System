@@ -299,7 +299,7 @@ client.on(Events.InteractionCreate, async i => {
      'loadstring(game:HttpGet("' + LOADER_URL + '"))()'
     ].join("\n");
     await audit(lic.id, "discord_get_script", { discord_user_id: i.user.id });
-    return i.editReply({ content: "Your personal Lua script is ready to download:", files: [{ attachment: Buffer.from(lua), name: "PryvexLoader.lua" }] });
+    return i.editReply("Your Pryvex Loader is ready. Copy the Lua code below:\n```lua\n" + lua + "\n```");
    }
    if (action === "resethwid") {
     const { data: resetResult, error } = await db.rpc("discord_reset_hwid", {
