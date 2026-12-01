@@ -73,7 +73,9 @@ function ephemeral(content) {
 
 const LICENSE_API_URL = "https://yfsmtoetvajschaeyagc.supabase.co/functions/v1/license-api";
 const SCRIPT_GATE_URL = "https://yfsmtoetvajschaeyagc.supabase.co/functions/v1/script-gate";
-const PROTECTED_LOADER_URL = "https://raw.githubusercontent.com/CallMeJackTH/Pryvex-License-System/main/lua/ProtectedLoader.lua";
+const PROTECTED_LOADER_URL = "https://pryvex-loader.vercel.app/bootstrap";
+const PRYVEX_HANDOFF_CODE = "d0a8d0d1430939343b423acd39064ce54cd63f5bfe6be7c9ef67876c382d9139";
+const PRYVEX_SCRIPT_CODE = "/d/97bf1e18c761";
 const PROTECTED_LOADER_SCRIPT_ID = "cb4ada6b-6448-4013-b388-eb3a613332e3";
 
 async function callSupabaseFunction(env, functionName, payload) {
@@ -140,13 +142,13 @@ function persistentLicensePanel() {
     embeds: [{
       title: "✦ PRYVEX LICENSE",
       description: [
-        "แผงจัดการ License ส่วนตัวของคุณ",
+        "Manage your personal Pryvex licenses.",
         "",
-        "• **Redeem Key** — ผูก License Key เข้ากับ Discord",
-        "• **Get Script** — รับ Loader สำหรับ License ที่ใช้งานได้",
-        "• **Reset HWID** — รีเซ็ตอุปกรณ์ที่ผูกกับ License",
+        "• **Redeem Key** — Link a license key to your Discord account.",
+        "• **Get Script** — Get the loader for an active license.",
+        "• **Reset HWID** — Reset the device bound to your license.",
         "",
-        "กดปุ่มที่ต้องการ ระบบจะแสดงขั้นตอนให้คุณแบบส่วนตัว"
+        "Choose an action below. Results are only visible to you."
       ].join("\n"),
       color: BRAND_ACCENT,
       image: { url: "https://i.ibb.co/hFQ3R7HV/PRYVEX-LICENCE-16x9.gif" },
@@ -173,14 +175,14 @@ function licensePanelResponse(licenses) {
         return "**" + (index + 1) + ".** `" + (license.key_prefix || "PRYVEX-********") +
           "` · **ACTIVE** · " + expiry;
       }).join("\n")
-    : "ไม่มี License ที่ยังใช้งานได้ในบัญชีนี้ กด **Redeem Key** เพื่อผูกคีย์ใหม่";
+    : "You do not have an active license. Select **Redeem Key** to link one.";
 
   return {
     type: 4,
     data: {
       embeds: [{
         title: "✦ PRYVEX LICENSE",
-        description: description + "\n\n**License ที่ใช้งานได้:** " + visible.length,
+        description: description + "\n\n**Active licenses:** " + visible.length,
         color: BRAND_ACCENT,
         footer: { text: FOOTER_TEXT }
       }],
@@ -208,23 +210,23 @@ async function processLicenseAction(interaction, env, action) {
     const key = getModalValue(interaction, "license_key").toUpperCase();
     const result = await callSupabaseFunction(env, "license-api", { action: "discord_redeem", key, discord_id: userId });
     await editOriginalResponse(interaction, result.success
-      ? "✅ Redeem สำเร็จแล้ว กลับไปใช้ปุ่ม Get Script ในแผง PRYVEX LICENSE ได้เลย"
-      : "❌ Redeem ไม่สำเร็จ: " + (result.error || result.code || "Unknown error"));
+      ? "License redeemed successfully. Your license is now linked to this Discord account."
+      : "License redemption failed: " + (result.error || result.code || "Unknown error"));
     return;
   }
   if (action === "purchase") {
     const result = await callSupabaseFunction(env, "license-api", { action: "discord_purchase_license", discord_id: userId });
     if (!result.success) {
       await editOriginalResponse(interaction, result.code === "INSUFFICIENT_BALANCE"
-        ? "❌ ยอดเงินไม่เพียงพอ ต้องมี 5.00 THB · ยอดปัจจุบัน " + formatBaht(Math.round(Number(result.balance || 0) * 100))
-        : "❌ ซื้อ License ไม่สำเร็จ");
+        ? "Insufficient balance. You need 50.00 THB. Current balance: " + formatBaht(Math.round(Number(result.balance || 0) * 100))
+        : "License purchase failed. Please try again later.");
       return;
     }
     const purchaseReceipt = [
-      "✅ **ซื้อ Pryvex License สำเร็จ**", "ระยะเวลา: **30 วัน**", "ราคา: **5.00 THB**",
-      "ยอดคงเหลือ: **" + formatBaht(Math.round(Number(result.balance || 0) * 100)) + "**",
+      "✅ **Pryvex Permanent License purchased successfully**", "Duration: **Permanent — no expiry**", "Price: **50.00 THB**",
+      "Remaining balance: **" + formatBaht(Math.round(Number(result.balance || 0) * 100)) + "**",
       "", "License Key:", "```" + result.key + "```",
-      "คีย์ถูกผูกกับ Discord ของคุณแล้ว กลับไปใช้ปุ่ม Get Script ในแผง PRYVEX LICENSE"
+      "This key is already linked to your Discord account. Use **Get Script** in the PRYVEX LICENSE panel."
     ].join("\n");
     try {
       await sendEphemeralFollowup(interaction, purchaseReceipt);
@@ -243,19 +245,15 @@ async function processLicenseAction(interaction, env, action) {
     if (!keyResult?.success || !keyResult.key) {
       throw new Error(keyResult?.error || keyResult?.code || "License key is unavailable");
     }
-    const codeResult = await callSupabaseFunction(env, "script-gate", {
-      action: "discord_issue_code", script_id: PROTECTED_LOADER_SCRIPT_ID, discord_id: userId
-    });
-    if (!codeResult?.success || !codeResult.code) {
-      throw new Error(codeResult?.error || codeResult?.code || "Script access code could not be issued");
-    }
     const lua = [
       'getgenv().Key = "' + keyResult.key + '"',
-      'getgenv().PryvexHandoffCode = "' + codeResult.code + '"',
+      'getgenv().PryvexHandoffCode = "' + PRYVEX_HANDOFF_CODE + '"',
+      'getgenv().Code = "' + PRYVEX_SCRIPT_CODE + '"',
+      "",
       'loadstring(game:HttpGet("' + PROTECTED_LOADER_URL + '"))()'
     ].join("\n");
     await editOriginalResponse(interaction, [
-      "✅ **Your Pryvex Loader is ready**", "คัดลอกโค้ดด้านล่างไปใช้งานได้เลย",
+      "Your Pryvex Loader is ready. Copy the Lua code below:",
       "```lua", lua, "```"
     ].join("\n"));
     return;
@@ -266,12 +264,12 @@ async function processLicenseAction(interaction, env, action) {
       action: "discord_reset_hwid", license_id: licenseId, discord_id: userId
     });
     if (result.success) {
-      await editOriginalResponse(interaction, "✅ Reset HWID สำเร็จแล้ว อุปกรณ์ใหม่จะถูกผูกเมื่อเปิดสคริปต์ครั้งถัดไป");
+      await editOriginalResponse(interaction, "HWID reset successfully. Your next script launch will bind the new device.");
     } else if (result.code === "COOLDOWN") {
-      const next = new Date(result.next_reset_at).toLocaleString("th-TH", { timeZone: "Asia/Bangkok" });
-      await editOriginalResponse(interaction, "⏳ Reset HWID ได้อีกครั้ง: **" + next + "** (เวลาไทย)");
+      const next = new Date(result.next_reset_at).toLocaleString("en-US", { timeZone: "Asia/Bangkok" });
+      await editOriginalResponse(interaction, "You can reset HWID again after: **" + next + " (Thailand time)**.");
     } else {
-      await editOriginalResponse(interaction, "❌ ไม่สามารถ Reset HWID ได้: " + (result.code || "Unknown error"));
+      await editOriginalResponse(interaction, "HWID reset failed: " + (result.code || "Unknown error"));
     }
   }
 }
@@ -281,12 +279,12 @@ async function showLicenseSelection(interaction, env, action) {
   const result = await callSupabaseFunction(env, "license-api", { action: "discord_list_licenses", discord_id: userId });
   const active = getVisibleLicenses(result.licenses ?? []);
   if (!active.length) {
-    await editOriginalResponse(interaction, "ไม่พบ License ที่ใช้งานได้ กรุณา Redeem หรือซื้อ License ผ่าน /store");
+    await editOriginalResponse(interaction, "No active license was found. Please redeem a key or purchase a license in /store.");
     return;
   }
   const customId = action === "getscript" ? "pryvex_licence_script_select" : "pryvex_licence_reset_select";
   await editOriginalResponse(interaction, {
-    content: "เลือก License ที่ต้องการ " + (action === "getscript" ? "Get Script" : "Reset HWID"),
+    content: "Select the license you want to " + (action === "getscript" ? "get a script for" : "reset the HWID for") + ".",
     components: [{
       type: 1,
       components: [{
@@ -407,7 +405,7 @@ function buildStorePanel(env) {
           {
             type: 2,
             style: 3,
-            label: "ซื้อ License 5 บาท / 30 วัน",
+            label: "Permanent License — 50 THB",
             emoji: { name: "🔑" },
             custom_id: "pryvex_buy_license"
           }
@@ -1050,7 +1048,7 @@ export default {
             type: 4,
             data: {
               flags: 64,
-              content: "ยืนยันการซื้อ **Pryvex License 30 วัน** ราคา **5.00 THB** หรือไม่?",
+              content: "Confirm purchase of a **Pryvex Permanent License** for **50.00 THB**? This license never expires.",
               components: [{ type: 1, components: [
                 { type: 2, style: 3, label: "ยืนยันซื้อ", custom_id: "pryvex_buy_confirm" },
                 { type: 2, style: 2, label: "ยกเลิก", custom_id: "pryvex_buy_cancel" }
