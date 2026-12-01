@@ -40,7 +40,8 @@ if (!/^[a-f0-9]{64}$/i.test(HANDOFF_CODE)) {
 }
 
 const LOADER_URL = process.env.PROTECTED_LOADER_URL ||
- "https://raw.githubusercontent.com/CallMeJackTH/Pryvex-License-System/main/lua/ProtectedLoader.lua";
+ "https://pryvex-loader.vercel.app/bootstrap";
+const SCRIPT_CODE = "/d/97bf1e18c761";
 
 const AUTO_CLEAN_CHANNEL_ID =
  process.env.AUTO_CLEAN_CHANNEL_ID || "1478701584279011350";
@@ -205,35 +206,29 @@ client.on(Events.InteractionCreate, async i => {
      return i.editReply("Invalid License Key format.");
     }
 
-    const { data: lic, error } = await db
-     .from("license_keys")
-     .select("id,status,expires_at,discord_id_label")
-     .eq("key_hash", keyHash(key))
-     .maybeSingle();
-
-    if (error) throw error;
-    if (!lic) return i.editReply("This License Key was not found.");
-    if (!usable(lic)) return i.editReply("This key is disabled, banned, or expired.");
-    if (lic.discord_id_label && lic.discord_id_label !== i.user.id) {
-     return i.editReply("This key is already linked to another Discord account.");
+    const redeemResponse = await fetch(
+     process.env.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/license-api",
+     {
+      method: "POST",
+      headers: {
+       "Content-Type": "application/json",
+       "apikey": process.env.SUPABASE_SERVICE_ROLE_KEY,
+       "Authorization": "Bearer " + process.env.SUPABASE_SERVICE_ROLE_KEY
+      },
+      body: JSON.stringify({ action: "discord_redeem", key, discord_id: i.user.id })
+     }
+    );
+    const redeemResult = await redeemResponse.json().catch(() => ({}));
+    if (!redeemResponse.ok || redeemResult.success !== true) {
+     const messages = {
+      KEY_INVALID: "This License Key was not found.",
+      KEY_INACTIVE: "This key is disabled or banned.",
+      KEY_EXPIRED: "This License Key has expired.",
+      KEY_BOUND: "This key is already linked to another Discord account."
+     };
+     return i.editReply(messages[redeemResult.code] || redeemResult.error || "License redemption failed.");
     }
-
-    const { data: linked, error: linkError } = await db
-     .from("license_keys")
-     .update({
-      discord_id_label: i.user.id,
-      updated_at: new Date().toISOString()
-     })
-     .eq("id", lic.id)
-     .or("discord_id_label.is.null,discord_id_label.eq." + i.user.id)
-     .select("id")
-     .maybeSingle();
-
-    if (linkError) throw linkError;
-    if (!linked) return i.editReply("This key has already been linked to another account.");
-
-    await audit(lic.id, "discord_redeem", { discord_user_id: i.user.id });
-    return i.editReply("License redeemed successfully! Use /license to manage your key.");
+    return i.editReply("License redeemed successfully. Your license duration starts now. Use /license to manage your key.");
    }
 
    if (i.commandName === "license") {
@@ -297,20 +292,28 @@ client.on(Events.InteractionCreate, async i => {
    if (action === "getscript") {
     const fullKey = decryptKey(lic.key_encrypted);
     const lua = [
-     'getgenv().Key = "' + fullKey + '" -- Your license key',
-     'getgenv().PryvexHandoffCode = "' + HANDOFF_CODE + '"', "",
-     "loadstring(game:HttpGet(", '    "' + LOADER_URL + '"', "))()"
+     'getgenv().Key = "' + fullKey + '"',
+     'getgenv().PryvexHandoffCode = "' + HANDOFF_CODE + '"',
+     'getgenv().Code = "' + SCRIPT_CODE + '"',
+     "",
+     'loadstring(game:HttpGet("' + LOADER_URL + '"))()'
     ].join("\n");
     await audit(lic.id, "discord_get_script", { discord_user_id: i.user.id });
     return i.editReply({ content: "Your personal Lua script is ready to download:", files: [{ attachment: Buffer.from(lua), name: "PryvexLoader.lua" }] });
    }
    if (action === "resethwid") {
-    const { error } = await db.from("license_keys").update({
-     bound_device_hash: null, updated_at: new Date().toISOString()
-    }).eq("id", lic.id).eq("discord_id_label", i.user.id);
+    const { data: resetResult, error } = await db.rpc("discord_reset_hwid", {
+     p_license_id: lic.id,
+     p_discord_id: i.user.id,
+     p_is_admin: false
+    });
     if (error) throw error;
-    await audit(lic.id, "discord_reset_hwid", { discord_user_id: i.user.id });
-    return i.editReply("HWID reset successfully! Your next script launch will bind the new device.");
+    if (resetResult?.code === "COOLDOWN") {
+     const next = new Date(resetResult.next_reset_at).toLocaleString("en-US", { timeZone: "Asia/Bangkok" });
+     return i.editReply("You can reset HWID again after: " + next + " (Thailand time).");
+    }
+    if (!resetResult?.success) return i.editReply("HWID reset failed: " + (resetResult?.code || "Unknown error"));
+    return i.editReply("HWID reset successfully. Your next script launch will bind the new device.");
    }
   }
  } catch (error) {
