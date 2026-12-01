@@ -105,10 +105,10 @@ function createLicensePanel() {
     .setColor(0x6b2fa0)
     .setTitle("PRYVEX LICENSE")
     .setDescription(
-     "Welcome to **Pryvex License System**.\\n" +
-     "Use the buttons below to redeem or manage your license.\\n\\n" +
-     "• **Redeem** — Link your license key to Discord.\\n" +
-     "• **Get Script** — Receive your personal loader.\\n" +
+     "Welcome to **Pryvex License System**.\n" +
+     "Use the buttons below to redeem or manage your license.\n\n" +
+     "• **Redeem** — Link your license key to Discord.\n" +
+     "• **Get Script** — Receive your personal loader.\n" +
      "• **Reset HWID** — Reset your bound device (24-hour cooldown)."
     )
     .setImage(LICENSE_GIF_URL)
