@@ -68,6 +68,7 @@
   const supabase = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
   let session = null;
   let licenseCache = [];
+  const selectedLicenseIds = new Set();
 
   async function api(action, payload = {}) {
     if (!session?.access_token) throw new Error("Please sign in again.");
@@ -224,15 +225,32 @@
     if (!rows.length) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = 6;
+      td.colSpan = 7;
       td.textContent = licenseCache.length ? "No licenses match this filter." : "No keys yet.";
       tr.append(td);
       tbody.append(tr);
+      updateBulkControls(rows);
       return;
     }
 
     for (const item of rows) {
       const tr = document.createElement("tr");
+      const selectCell = document.createElement("td");
+      selectCell.dataset.label = "Select";
+      selectCell.className = "select-col";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.className = "license-row-checkbox";
+      checkbox.checked = selectedLicenseIds.has(item.id);
+      checkbox.setAttribute("aria-label", "Select license " + (item.key_prefix || item.id));
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) selectedLicenseIds.add(item.id);
+        else selectedLicenseIds.delete(item.id);
+        updateBulkControls(rows);
+      });
+      selectCell.append(checkbox);
+      tr.append(selectCell);
+
       const status = document.createElement("span");
       status.className = `status ${item.status}`;
       status.textContent = item.status;
@@ -257,12 +275,8 @@
       copyKeyButton.disabled = !item.key;
       copyKeyButton.title = item.key ? "Copy full license key" : "This key predates encrypted key storage and cannot be recovered";
       copyKeyButton.addEventListener("click", async () => {
-        try {
-          await copyText(item.key);
-          message("Full license key copied.");
-        } catch (error) {
-          message(error.message || "Clipboard unavailable.");
-        }
+        try { await copyText(item.key); message("Full license key copied."); }
+        catch (error) { message(error.message || "Clipboard unavailable."); }
       });
       licenseCell.append(copyKeyButton);
       tr.append(licenseCell);
@@ -275,54 +289,105 @@
           span.className = className;
           span.textContent = value;
           td.append(span);
-        } else if (value instanceof Node) {
-          td.append(value);
-        } else {
-          td.textContent = value;
-        }
+        } else if (value instanceof Node) td.append(value);
+        else td.textContent = value;
         tr.append(td);
       }
 
       const actions = document.createElement("td");
       actions.dataset.label = "Actions";
       actions.className = "actions";
-
       const add = (label, fn, cls = "secondary-btn") => {
         const btn = document.createElement("button");
         btn.className = cls;
         btn.textContent = label;
         btn.addEventListener("click", async () => {
           btn.disabled = true;
-          try {
-            await fn();
-            await refresh();
-            message(`${label} completed.`);
-          } catch (error) {
-            message(error.message);
-          } finally {
-            btn.disabled = false;
-          }
+          try { await fn(); await refresh(); message(`${label} completed.`); }
+          catch (error) { message(error.message); }
+          finally { btn.disabled = false; }
         });
         actions.append(btn);
       };
-
       add("Reset device", () => api("reset_hwid", { license_id: item.id }));
       add(item.status === "active" ? "Disable" : "Enable", () =>
-        api("set_status", {
-          license_id: item.id,
-          status: item.status === "active" ? "disabled" : "active"
-        })
+        api("set_status", { license_id: item.id, status: item.status === "active" ? "disabled" : "active" })
       );
       add("Delete", async () => {
-        if (!confirm("Delete this key permanently? Existing sessions will be disconnected at the next license check.")) {
-          throw new Error("Delete cancelled.");
-        }
+        if (!confirm("Delete this key permanently? Existing sessions will be disconnected at the next license check.")) return;
         await api("delete", { license_id: item.id });
+        selectedLicenseIds.delete(item.id);
       }, "danger");
       tr.append(actions);
       tbody.append(tr);
     }
+    updateBulkControls(rows);
   }
+
+  function updateBulkControls(visibleRows) {
+    const selectedCount = selectedLicenseIds.size;
+    $("selected-license-count").textContent = `${selectedCount} selected`;
+    $("delete-selected-btn").disabled = selectedCount === 0;
+    const visibleIds = visibleRows.map(item => item.id);
+    const selectedVisible = visibleIds.filter(id => selectedLicenseIds.has(id)).length;
+    const selectAll = $("select-visible-licenses");
+    selectAll.checked = visibleIds.length > 0 && selectedVisible === visibleIds.length;
+    selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visibleIds.length;
+  }
+
+  $("select-visible-licenses").addEventListener("change", () => {
+    const query = ($("search-input").value || "").trim().toLowerCase();
+    const statusFilter = $("status-filter").value || "all";
+    const visible = licenseCache.filter(item =>
+      (!query || String(item.key || item.key_prefix || "").toLowerCase().includes(query)) &&
+      (statusFilter === "all" || item.status === statusFilter)
+    );
+    for (const item of visible) {
+      if ($("select-visible-licenses").checked) selectedLicenseIds.add(item.id);
+      else selectedLicenseIds.delete(item.id);
+    }
+    renderLicenses();
+  });
+
+  $("delete-selected-btn").addEventListener("click", async () => {
+    const ids = [...selectedLicenseIds];
+    if (!ids.length) return;
+    if (!confirm(`Delete ${ids.length} selected license key(s) permanently? This cannot be undone.`)) return;
+    const btn = $("delete-selected-btn");
+    btn.disabled = true;
+    try {
+      const result = await api("delete_many", { ids });
+      selectedLicenseIds.clear();
+      await refresh();
+      await refreshUsers();
+      message(`Deleted ${result.deleted_count || 0} selected license key(s).`);
+    } catch (error) {
+      message(error.message || "Could not delete selected keys.");
+    } finally {
+      btn.disabled = false;
+      renderLicenses();
+    }
+  });
+
+  $("delete-all-btn").addEventListener("click", async () => {
+    if (!licenseCache.length) return message("There are no licenses to delete.");
+    if (!confirm("DANGER: Delete ALL license keys in the database? Every key will be revoked and this cannot be undone.")) return;
+    if (!confirm("Confirm again: permanently delete every license key?")) return;
+    const btn = $("delete-all-btn");
+    btn.disabled = true;
+    try {
+      const result = await api("delete_many", { all: true });
+      selectedLicenseIds.clear();
+      await refresh();
+      await refreshUsers();
+      message(`Deleted all licenses. ${result.deleted_count || 0} key(s) revoked.`);
+    } catch (error) {
+      message(error.message || "Could not delete all keys.");
+    } finally {
+      btn.disabled = false;
+      renderLicenses();
+    }
+  });
 
   async function refreshUsers() {
     const data = await api("list_users");
@@ -472,6 +537,36 @@
     try { await refreshUsers(); message("Discord user list updated."); }
     catch (error) { message(error.message); }
     finally { btn.disabled = false; }
+  });
+
+  $("add-credit-btn")?.addEventListener("click", async () => {
+    const btn = $("add-credit-btn");
+    const result = $("credit-result");
+    const discordId = $("credit-discord-id").value.trim();
+    const amount = Number($("credit-amount").value);
+    result.textContent = "";
+    if (!/^\d{17,20}$/.test(discordId)) {
+      result.textContent = "Enter a valid 17 to 20 digit Discord User ID.";
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000 || Math.round(amount * 100) !== amount * 100) {
+      result.textContent = "Enter an amount from 0.01 to 100000.00 THB with up to 2 decimal places.";
+      return;
+    }
+    if (!confirm("Add " + amount.toFixed(2) + " THB to Discord user " + discordId + "?")) return;
+    btn.disabled = true;
+    try {
+      const data = await api("admin_wallet_credit", { discord_id: discordId, amount });
+      const balance = Number(data.balance);
+      result.textContent = "Credit added successfully. New wallet balance: " + balance.toFixed(2) + " THB.";
+      $("credit-amount").value = "";
+      message("Wallet credit added successfully.");
+    } catch (error) {
+      result.textContent = error.message;
+      message(error.message);
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   $("refresh-btn").addEventListener("click", async () => {
