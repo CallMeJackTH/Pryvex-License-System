@@ -545,7 +545,7 @@
     const discordId = $("credit-discord-id").value.trim();
     const amount = Number($("credit-amount").value);
     result.textContent = "";
-    if (!/^\\d{17,20}$/.test(discordId)) {
+    if (!/^\d{17,20}$/.test(discordId)) {
       result.textContent = "Enter a valid 17 to 20 digit Discord User ID.";
       return;
     }
